@@ -61,7 +61,7 @@ class BillingControllerTest {
     @SuppressWarnings("unchecked")
     void checkout_whenStripeConfigurationIsInconsistent_returns503WithClearMessage() throws Exception {
         when(authentication.getName()).thenReturn("user");
-        when(stripeService.createCheckoutSession(any(), any(), any(), any()))
+        when(stripeService.createCheckoutSession(any(), any(), any(), any(), any()))
                 .thenThrow(new StripeCheckoutBlockedException("Checkout is currently disabled"));
         CheckoutRequest request = new CheckoutRequest();
         request.setTenantId(UUID.randomUUID());

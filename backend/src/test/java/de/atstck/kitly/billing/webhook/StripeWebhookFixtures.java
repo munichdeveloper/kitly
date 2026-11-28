@@ -123,6 +123,17 @@ public final class StripeWebhookFixtures {
                 session.put("metadata", Map.of("tenant_id", tenantId));
                 yield session;
             }
+            case "checkout.session.async_payment_succeeded" -> {
+                Map<String, Object> session = new LinkedHashMap<>();
+                session.put("id", "cs_test_" + UUID.randomUUID().toString().replace("-", ""));
+                session.put("mode", "payment");
+                session.put("status", "complete");
+                session.put("payment_status", "paid");
+                session.put("amount_total", 99000);
+                session.put("currency", "eur");
+                session.put("metadata", Map.of("tenant_id", tenantId));
+                yield session;
+            }
             case "invoice.payment_succeeded", "invoice.paid" -> invoiceObject("paid", true);
             case "invoice.payment_failed" -> invoiceObject("open", false);
             case "invoice.finalized" -> invoiceObject("open", false);

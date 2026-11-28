@@ -1,5 +1,6 @@
 package de.atstck.kitly.billing.webhook;
 
+import de.atstck.kitly.billing.checkout.OneTimePaymentService;
 import de.atstck.kitly.common.outbox.OutboxService;
 import de.atstck.kitly.config.StripeConfig;
 import de.atstck.kitly.entitlement.EntitlementService;
@@ -41,6 +42,7 @@ public class WebhookProcessor {
             "invoice.payment_succeeded",
             "invoice.payment_failed",
             "checkout.session.completed",
+            "checkout.session.async_payment_succeeded",
             "invoice.paid",
             "invoice.created",
             "payment_intent.succeeded",
@@ -72,6 +74,7 @@ public class WebhookProcessor {
     private final EmailService emailService;
     private final PlanService planService;
     private final TransactionTemplate transactionTemplate;
+    private final OneTimePaymentService oneTimePaymentService;
 
     // Custom exception for retry logic
     private static class RetryableWebhookException extends RuntimeException {
@@ -90,7 +93,8 @@ public class WebhookProcessor {
             StripeConfig stripeConfig,
             EmailService emailService,
             PlanService planService,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate,
+            OneTimePaymentService oneTimePaymentService) {
         this.webhookInboxRepository = webhookInboxRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantRepository = tenantRepository;
@@ -101,6 +105,7 @@ public class WebhookProcessor {
         this.emailService = emailService;
         this.planService = planService;
         this.transactionTemplate = transactionTemplate;
+        this.oneTimePaymentService = oneTimePaymentService;
     }
 
     /**
@@ -172,6 +177,7 @@ public class WebhookProcessor {
                     handlePaymentFailed(webhook);
                     break;
                 case "checkout.session.completed":
+                case "checkout.session.async_payment_succeeded":
                     handleCheckoutSessionCompleted(webhook);
                     break;
                 case "invoice.finalized":
@@ -438,6 +444,12 @@ public class WebhookProcessor {
             return;
         }
 
+        // Einmalzahlung (mode=payment): Stripe legt keine Subscription an, also hier verbuchen.
+        if ("payment".equals(sessionData.get("mode"))) {
+            recordOneTimePayment(sessionData);
+            return;
+        }
+
         // When a checkout session completes, we want to ensure the subscription is active
         // The subscription ID is available in the session object
         String subscriptionId = (String) sessionData.get("subscription");
@@ -455,6 +467,39 @@ public class WebhookProcessor {
                 throw new RetryableWebhookException("Subscription not found for checkout session: " + subscriptionId);
             }
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void recordOneTimePayment(Map<String, Object> sessionData) {
+        String sessionId = (String) sessionData.get("id");
+        // Bei verzögerten Zahlarten (z. B. SEPA) ist die Session "complete", aber noch "unpaid";
+        // dann folgt checkout.session.async_payment_succeeded.
+        if (!"paid".equals(sessionData.get("payment_status"))) {
+            log.info("Checkout session {} completed without payment yet (payment_status={})",
+                    sessionId, sessionData.get("payment_status"));
+            return;
+        }
+
+        Map<String, Object> metadata = (Map<String, Object>) sessionData.get("metadata");
+        String tenantIdStr = metadata != null ? (String) metadata.get("tenant_id") : null;
+        if (tenantIdStr == null) {
+            log.warn("One-time checkout session {} has no tenant_id metadata, skipping", sessionId);
+            return;
+        }
+        UUID tenantId = UUID.fromString(tenantIdStr);
+        if (!tenantRepository.existsById(tenantId)) {
+            log.warn("One-time checkout session {} references unknown tenant {}, skipping", sessionId, tenantId);
+            return;
+        }
+
+        Object amount = sessionData.get("amount_total");
+        oneTimePaymentService.recordPaid(
+                tenantId,
+                (String) metadata.get("plan_code"),
+                sessionId,
+                (String) sessionData.get("payment_intent"),
+                amount instanceof Number number ? number.longValue() : null,
+                (String) sessionData.get("currency"));
     }
 
     @SuppressWarnings("unchecked")

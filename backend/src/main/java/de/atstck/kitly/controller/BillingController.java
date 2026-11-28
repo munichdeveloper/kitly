@@ -36,10 +36,18 @@ public class BillingController {
         this.invoiceRepository = invoiceRepository;
     }
 
+    public ResponseEntity<?> createCheckoutSession(CheckoutRequest request, Authentication authentication) {
+        return createCheckoutSession(request, null, authentication);
+    }
+
+    /** Optionaler Header `Idempotency-Key`: derselbe Schlüssel liefert dieselbe Stripe-Session (24 h). */
     @PostMapping("/checkout")
-    public ResponseEntity<?> createCheckoutSession(@Valid @RequestBody CheckoutRequest request, Authentication authentication) {
+    public ResponseEntity<?> createCheckoutSession(@Valid @RequestBody CheckoutRequest request,
+                                                   @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                   Authentication authentication) {
         try {
-            String url = stripeService.createCheckoutSession(request.getTenantId(), authentication.getName(), request.getPlanCode(), request.getAppId());
+            String url = stripeService.createCheckoutSession(request.getTenantId(), authentication.getName(),
+                    request.getPlanCode(), request.getAppId(), idempotencyKey);
             return ResponseEntity.ok(Map.of("url", url));
         } catch (StripeCheckoutBlockedException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
@@ -47,6 +55,23 @@ public class BillingController {
                     "code", StripeCheckoutBlockedException.ERROR_CODE));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Status einer konkreten Checkout-Session des Tenants (z. B. nach der Rückkehr von Stripe).
+     * Apps binden ihre Freigabe an genau diese Bestellung, statt nur auf den Subscription-Status zu schauen.
+     */
+    @GetMapping("/checkout/{tenantId}/{sessionId}")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'MEMBER')")
+    @TenantAccessCheck
+    public ResponseEntity<?> getCheckoutStatus(@PathVariable java.util.UUID tenantId, @PathVariable String sessionId) {
+        try {
+            return ResponseEntity.ok(stripeService.getCheckoutStatus(tenantId, sessionId));
+        } catch (StripeService.CheckoutSessionNotFoundException e) {
+            return ResponseEntity.notFound().build();
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", "Stripe nicht erreichbar"));
         }
     }
 

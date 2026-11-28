@@ -1,6 +1,7 @@
 package de.atstck.kitly.billing.webhook;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.atstck.kitly.billing.checkout.OneTimePaymentService;
 import de.atstck.kitly.common.outbox.OutboxService;
 import de.atstck.kitly.config.StripeConfig;
 import de.atstck.kitly.entitlement.EntitlementService;
@@ -66,6 +67,9 @@ class WebhookProcessorTest {
 
     @Mock
     private StripeConfig stripeConfig;
+
+    @Mock
+    private OneTimePaymentService oneTimePaymentService;
 
     @InjectMocks
     private WebhookProcessor webhookProcessor;
@@ -556,6 +560,85 @@ class WebhookProcessorTest {
     }
 
     @SuppressWarnings("unchecked")
+    // --- Einmalzahlungen (mode=payment), z. B. DSB-Potenzialanalyse ---
+
+    private WebhookInbox oneTimeCheckoutWebhook(String eventType, String paymentStatus) {
+        Map<String, Object> session = new LinkedHashMap<>();
+        session.put("id", "cs_test_onetime123");
+        session.put("mode", "payment");
+        session.put("status", "complete");
+        session.put("payment_status", paymentStatus);
+        session.put("payment_intent", "pi_test_123");
+        session.put("amount_total", 99000);
+        session.put("currency", "eur");
+        session.put("metadata", Map.of("tenant_id", testTenantId.toString(), "plan_code", "DSB_POTENZIALANALYSE"));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", "evt_onetime");
+        payload.put("type", eventType);
+        payload.put("livemode", false);
+        payload.put("data", Map.of("object", session));
+
+        WebhookInbox webhook = WebhookInbox.builder()
+                .id(UUID.randomUUID())
+                .provider("stripe")
+                .eventId("evt_onetime")
+                .eventType(eventType)
+                .payload(payload)
+                .status(WebhookInbox.WebhookStatus.PENDING)
+                .retryCount(0)
+                .build();
+        when(webhookInboxRepository.findByProviderAndStatusOrderByCreatedAtAsc("stripe", WebhookInbox.WebhookStatus.PENDING))
+                .thenReturn(List.of(webhook));
+        return webhook;
+    }
+
+    @Test
+    void testOneTimeCheckoutCompleted_Paid_RecordsPayment() {
+        WebhookInbox webhook = oneTimeCheckoutWebhook("checkout.session.completed", "paid");
+        when(tenantRepository.existsById(testTenantId)).thenReturn(true);
+
+        webhookProcessor.processPendingWebhooks();
+
+        verify(oneTimePaymentService).recordPaid(testTenantId, "DSB_POTENZIALANALYSE", "cs_test_onetime123",
+                "pi_test_123", 99000L, "eur");
+        verify(subscriptionRepository, never()).findFirstByStripeSubscriptionId(any());
+        verifyNoInteractions(emailService);
+        assertEquals(WebhookInbox.WebhookStatus.PROCESSED, webhook.getStatus());
+    }
+
+    @Test
+    void testOneTimeCheckoutCompleted_Unpaid_RecordsNothing() {
+        WebhookInbox webhook = oneTimeCheckoutWebhook("checkout.session.completed", "unpaid");
+
+        webhookProcessor.processPendingWebhooks();
+
+        verifyNoInteractions(oneTimePaymentService);
+        assertEquals(WebhookInbox.WebhookStatus.PROCESSED, webhook.getStatus());
+    }
+
+    @Test
+    void testOneTimeCheckoutAsyncPaymentSucceeded_RecordsPayment() {
+        WebhookInbox webhook = oneTimeCheckoutWebhook("checkout.session.async_payment_succeeded", "paid");
+        when(tenantRepository.existsById(testTenantId)).thenReturn(true);
+
+        webhookProcessor.processPendingWebhooks();
+
+        verify(oneTimePaymentService).recordPaid(eq(testTenantId), eq("DSB_POTENZIALANALYSE"), eq("cs_test_onetime123"),
+                eq("pi_test_123"), eq(99000L), eq("eur"));
+        assertEquals(WebhookInbox.WebhookStatus.PROCESSED, webhook.getStatus());
+    }
+
+    @Test
+    void testOneTimeCheckoutCompleted_UnknownTenant_RecordsNothing() {
+        oneTimeCheckoutWebhook("checkout.session.completed", "paid");
+        when(tenantRepository.existsById(testTenantId)).thenReturn(false);
+
+        webhookProcessor.processPendingWebhooks();
+
+        verifyNoInteractions(oneTimePaymentService);
+    }
+
     private Map<String, Object> parsePayload(String payloadJson) {
         try {
             return objectMapper.readValue(payloadJson, Map.class);
