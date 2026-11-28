@@ -19,7 +19,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +61,7 @@ class CheckoutStatusTest {
         session.setAmountTotal(99000L);
         session.setCurrency("eur");
         session.setPaymentIntent("pi_test_1");
+        session.setLivemode(false);
         session.setMetadata(Map.of("tenant_id", sessionTenant, "plan_code", "DSB_POTENZIALANALYSE"));
         return session;
     }
@@ -131,24 +132,52 @@ class CheckoutStatusTest {
     }
 
     @Test
-    void oneTimePaymentService_recordsEachSessionOnlyOnce() {
-        OneTimePaymentRepository repository = mock(OneTimePaymentRepository.class);
-        OneTimePaymentService service = new OneTimePaymentService(repository);
-        OneTimePayment existing = OneTimePayment.builder().stripeCheckoutSessionId("cs_test_1").build();
-        when(repository.findByStripeCheckoutSessionId("cs_test_1")).thenReturn(Optional.of(existing));
+    void testSessionWhileKitlyRunsLive_isRefusedAndNotRecorded() throws Exception {
+        // Review kitly#52: Live-Betrieb, aber versehentlich Testschlüssel hinterlegt.
+        when(stripeConfig.isLiveMode()).thenReturn(true);
+        when(checkoutGateway.retrieve(anyString()))
+                .thenReturn(session("payment", "complete", "paid", tenantId.toString()));
 
-        assertThat(service.recordPaid(tenantId, "P", "cs_test_1", "pi", 1L, "eur")).isSameAs(existing);
-        verify(repository, never()).save(any());
+        assertThatThrownBy(() -> stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456"))
+                .isInstanceOf(StripeService.CheckoutSessionNotFoundException.class);
+        verifyNoInteractions(oneTimePaymentService);
     }
 
     @Test
-    void oneTimePaymentService_survivesConcurrentInsert() {
+    void liveSessionWhileKitlyRunsInTestMode_orUnknownLivemode_isRefused() throws Exception {
+        Session live = session("payment", "complete", "paid", tenantId.toString());
+        live.setLivemode(true);
+        Session unknown = session("payment", "complete", "paid", tenantId.toString());
+        unknown.setLivemode(null);
+        when(checkoutGateway.retrieve(anyString())).thenReturn(live).thenReturn(unknown);
+
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456"))
+                    .isInstanceOf(StripeService.CheckoutSessionNotFoundException.class);
+        }
+        verifyNoInteractions(oneTimePaymentService);
+    }
+
+    @Test
+    void liveSessionInLiveMode_isPaid() throws Exception {
+        when(stripeConfig.isLiveMode()).thenReturn(true);
+        Session live = session("payment", "complete", "paid", tenantId.toString());
+        live.setLivemode(true);
+        when(checkoutGateway.retrieve(anyString())).thenReturn(live);
+
+        assertThat(stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456").isPaid()).isTrue();
+    }
+
+    @Test
+    void oneTimePaymentService_insertsOnlyIfAbsentAndReturnsTheStoredRow() {
         OneTimePaymentRepository repository = mock(OneTimePaymentRepository.class);
         OneTimePaymentService service = new OneTimePaymentService(repository);
-        OneTimePayment winner = OneTimePayment.builder().stripeCheckoutSessionId("cs_test_2").build();
-        when(repository.findByStripeCheckoutSessionId("cs_test_2")).thenReturn(Optional.empty(), Optional.of(winner));
-        when(repository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+        OneTimePayment stored = OneTimePayment.builder().stripeCheckoutSessionId("cs_test_1").build();
+        when(repository.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+        when(repository.findByStripeCheckoutSessionId("cs_test_1")).thenReturn(Optional.of(stored));
 
-        assertThat(service.recordPaid(tenantId, "P", "cs_test_2", "pi", 1L, "eur")).isSameAs(winner);
+        assertThat(service.recordPaid(tenantId, "P", "cs_test_1", "pi", 1L, "eur")).isSameAs(stored);
+        verify(repository).insertIfAbsent(any(), eq(tenantId), eq("P"), eq("cs_test_1"), eq("pi"), eq(1L), eq("eur"), any());
+        verify(repository, never()).save(any());
     }
 }

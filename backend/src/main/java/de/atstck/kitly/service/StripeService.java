@@ -22,7 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -128,7 +132,11 @@ public class StripeService {
         return session.getUrl();
     }
 
-    /** Stripe-Schlüssel je Tenant und Plan, damit gleiche App-Schlüssel verschiedener Kunden nie kollidieren. */
+    /**
+     * Stripe-Schlüssel je Tenant und Plan, damit gleiche App-Schlüssel verschiedener Kunden nie kollidieren.
+     * Als SHA-256 über Tenant, Plan und App-Schlüssel hat er immer 73 Zeichen und bleibt unter Stripes
+     * Grenze von 255 Zeichen, egal wie lang Plan-Code und App-Schlüssel sind.
+     */
     static String stripeIdempotencyKey(UUID tenantId, String planCode, String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return null;
@@ -136,7 +144,14 @@ public class StripeService {
         if (!IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
             throw new IllegalArgumentException("Invalid Idempotency-Key");
         }
-        return "checkout:" + tenantId + ":" + planCode + ":" + idempotencyKey;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            // Längenpräfixe, damit z. B. Plan "A:B" + Schlüssel "C" nicht dasselbe ergibt wie Plan "A" + "B:C".
+            String material = tenantId + "|" + planCode.length() + ":" + planCode + "|" + idempotencyKey.length() + ":" + idempotencyKey;
+            return "checkout:" + HexFormat.of().formatHex(digest.digest(material.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 
     /**
@@ -159,6 +174,14 @@ public class StripeService {
         Map<String, String> metadata = session.getMetadata();
         String sessionTenant = metadata != null ? metadata.get("tenant_id") : null;
         if (sessionTenant == null || !sessionTenant.equals(tenantId.toString())) {
+            throw new CheckoutSessionNotFoundException();
+        }
+
+        // Eine Test-Session darf im Live-Betrieb nie als bezahlt gelten (und umgekehrt), auch wenn
+        // versehentlich ein Schlüssel des anderen Modus hinterlegt ist. Abweichung = nicht gefunden.
+        if (session.getLivemode() == null || session.getLivemode() != stripeConfig.isLiveMode()) {
+            log.warn("Checkout session {} has livemode={} but Kitly runs in {} mode, refusing",
+                    session.getId(), session.getLivemode(), stripeConfig.isLiveMode() ? "live" : "test");
             throw new CheckoutSessionNotFoundException();
         }
 

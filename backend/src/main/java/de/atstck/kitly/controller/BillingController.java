@@ -1,5 +1,7 @@
 package de.atstck.kitly.controller;
 
+import com.stripe.exception.StripeException;
+
 import de.atstck.kitly.billing.stripe.StripeCheckoutBlockedException;
 import de.atstck.kitly.config.StripeConfig;
 import de.atstck.kitly.dto.CheckoutRequest;
@@ -70,9 +72,10 @@ public class BillingController {
             return ResponseEntity.ok(stripeService.getCheckoutStatus(tenantId, sessionId));
         } catch (StripeService.CheckoutSessionNotFoundException e) {
             return ResponseEntity.notFound().build();
-        } catch (Exception e) {
+        } catch (StripeException e) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", "Stripe nicht erreichbar"));
         }
+        // Andere Fehler (z. B. beim Speichern der Zahlung) gehen an den GlobalExceptionHandler und werden HTTP 500.
     }
 
     @GetMapping("/subscription/{tenantId}")

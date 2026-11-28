@@ -18,11 +18,24 @@ class StripeIdempotencyKeyTest {
     }
 
     @Test
-    void key_isScopedToTenantAndPlan() {
-        assertThat(StripeService.stripeIdempotencyKey(tenantId, "P", "pa_123"))
-                .isEqualTo("checkout:00000000-0000-0000-0000-000000000001:P:pa_123");
-        assertThat(StripeService.stripeIdempotencyKey(UUID.randomUUID(), "P", "pa_123"))
-                .isNotEqualTo(StripeService.stripeIdempotencyKey(tenantId, "P", "pa_123"));
+    void key_isScopedToTenantAndPlanAndDeterministic() {
+        String key = StripeService.stripeIdempotencyKey(tenantId, "P", "pa_123");
+        assertThat(key).matches("^checkout:[0-9a-f]{64}$");
+        assertThat(StripeService.stripeIdempotencyKey(tenantId, "P", "pa_123")).isEqualTo(key);
+        assertThat(StripeService.stripeIdempotencyKey(UUID.randomUUID(), "P", "pa_123")).isNotEqualTo(key);
+        assertThat(StripeService.stripeIdempotencyKey(tenantId, "Q", "pa_123")).isNotEqualTo(key);
+        assertThat(StripeService.stripeIdempotencyKey(tenantId, "P", "pa_124")).isNotEqualTo(key);
+        // Trennzeichen im Plan oder Schlüssel dürfen nicht zu einer Kollision führen.
+        assertThat(StripeService.stripeIdempotencyKey(tenantId, "A:B", "C"))
+                .isNotEqualTo(StripeService.stripeIdempotencyKey(tenantId, "A", "B:C"));
+    }
+
+    @Test
+    void longestValidKey_staysWithinStripesLimit() {
+        // Review kitly#52: Tenant-UUID + DSB_POTENZIALANALYSE + 200 Zeichen ergaben vorher 267 Zeichen.
+        String key = StripeService.stripeIdempotencyKey(UUID.randomUUID(), "DSB_POTENZIALANALYSE", "x".repeat(200));
+        assertThat(key).hasSize(73);
+        assertThat(key.length()).isLessThanOrEqualTo(255);
     }
 
     @Test

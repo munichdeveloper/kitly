@@ -3,16 +3,18 @@ package de.atstck.kitly.billing.checkout;
 import de.atstck.kitly.entity.OneTimePayment;
 import de.atstck.kitly.repository.OneTimePaymentRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Verbucht bezahlte Einmalzahlungen (Stripe Checkout mit mode=payment). Idempotent je Checkout-Session:
- * Webhook und Statusabfrage können dieselbe Zahlung mehrfach melden, sie wird nur einmal gespeichert.
+ * Webhook und Statusabfrage können dieselbe Zahlung mehrfach und auch gleichzeitig melden, sie wird nur
+ * einmal gespeichert. Die Kollision löst die Datenbank per {@code ON CONFLICT DO NOTHING}, damit ein
+ * gleichzeitiger Insert nie erst beim Commit der äußeren Transaktion (z. B. der Webhook-Verarbeitung)
+ * als Unique-Verletzung auffällt und diese zurückrollt.
  */
 @Service
 @Slf4j
@@ -24,29 +26,15 @@ public class OneTimePaymentService {
         this.repository = repository;
     }
 
+    @Transactional
     public OneTimePayment recordPaid(UUID tenantId, String planCode, String checkoutSessionId,
                                      String paymentIntentId, Long amountTotal, String currency) {
-        Optional<OneTimePayment> existing = repository.findByStripeCheckoutSessionId(checkoutSessionId);
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-
-        OneTimePayment payment = OneTimePayment.builder()
-                .tenantId(tenantId)
-                .planCode(planCode)
-                .stripeCheckoutSessionId(checkoutSessionId)
-                .stripePaymentIntentId(paymentIntentId)
-                .amountTotal(amountTotal)
-                .currency(currency)
-                .paidAt(LocalDateTime.now())
-                .build();
-        try {
-            OneTimePayment saved = repository.save(payment);
+        int inserted = repository.insertIfAbsent(UUID.randomUUID(), tenantId, planCode, checkoutSessionId,
+                paymentIntentId, amountTotal, currency, LocalDateTime.now());
+        if (inserted > 0) {
             log.info("Einmalzahlung verbucht: tenant={}, plan={}, session={}", tenantId, planCode, checkoutSessionId);
-            return saved;
-        } catch (DataIntegrityViolationException e) {
-            // Gleichzeitig von Webhook und Statusabfrage gemeldet: der andere Aufruf hat gewonnen.
-            return repository.findByStripeCheckoutSessionId(checkoutSessionId).orElseThrow(() -> e);
         }
+        return repository.findByStripeCheckoutSessionId(checkoutSessionId)
+                .orElseThrow(() -> new IllegalStateException("Einmalzahlung nach Insert nicht gefunden: " + checkoutSessionId));
     }
 }
