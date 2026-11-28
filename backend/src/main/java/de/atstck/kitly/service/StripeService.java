@@ -4,8 +4,11 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.Price;
 import com.stripe.model.checkout.Session;
 import com.stripe.param.checkout.SessionCreateParams;
+import de.atstck.kitly.billing.checkout.OneTimePaymentService;
+import de.atstck.kitly.billing.checkout.StripeCheckoutGateway;
 import de.atstck.kitly.billing.stripe.StripeConsistencyService;
 import de.atstck.kitly.config.StripeConfig;
+import de.atstck.kitly.dto.CheckoutStatusResponse;
 import de.atstck.kitly.dto.PlanPriceStatusResponse;
 import de.atstck.kitly.dto.StripePlanResponse;
 import de.atstck.kitly.entitlement.PlanService;
@@ -19,10 +22,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import static com.stripe.model.billingportal.Session.create;
 import static com.stripe.param.billingportal.SessionCreateParams.builder;
@@ -37,20 +45,39 @@ public class StripeService {
     private final PlatformSettingService platformSettingService;
     private final PlanService planService;
     private final StripeConsistencyService stripeConsistencyService;
+    private final StripeCheckoutGateway checkoutGateway;
+    private final OneTimePaymentService oneTimePaymentService;
+
+    private static final Pattern CHECKOUT_SESSION_ID = Pattern.compile("^cs_(test|live)_[A-Za-z0-9]{8,200}$");
+    private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9_\\-:.]{1,200}$");
 
     @Value("${app.frontend-url}")
     private String frontendUrl;
 
-    public StripeService(TenantRepository tenantRepository, UserRepository userRepository, StripeConfig stripeConfig, PlatformSettingService platformSettingService, PlanService planService, StripeConsistencyService stripeConsistencyService) {
+    public StripeService(TenantRepository tenantRepository, UserRepository userRepository, StripeConfig stripeConfig,
+                         PlatformSettingService platformSettingService, PlanService planService,
+                         StripeConsistencyService stripeConsistencyService, StripeCheckoutGateway checkoutGateway,
+                         OneTimePaymentService oneTimePaymentService) {
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.stripeConfig = stripeConfig;
         this.platformSettingService = platformSettingService;
         this.planService = planService;
         this.stripeConsistencyService = stripeConsistencyService;
+        this.checkoutGateway = checkoutGateway;
+        this.oneTimePaymentService = oneTimePaymentService;
     }
 
     public String createCheckoutSession(UUID tenantId, String username, String planCode, String appId) throws StripeException {
+        return createCheckoutSession(tenantId, username, planCode, appId, null);
+    }
+
+    /**
+     * Legt eine Stripe-Checkout-Session an. Mit `idempotencyKey` liefert ein erneuter Aufruf mit demselben
+     * Schlüssel (24 h lang) dieselbe Session statt einer zweiten, z. B. bei Doppelklick oder Retry.
+     */
+    public String createCheckoutSession(UUID tenantId, String username, String planCode, String appId,
+                                        String idempotencyKey) throws StripeException {
         // Refuse early when test/live configuration is inconsistent (#49), before anything reaches Stripe.
         stripeConsistencyService.assertCheckoutAllowed();
 
@@ -101,8 +128,89 @@ public class StripeService {
 
         SessionCreateParams params = paramsBuilder.build();
 
-        Session session = Session.create(params);
+        Session session = checkoutGateway.create(params, stripeIdempotencyKey(tenantId, planCode, idempotencyKey));
         return session.getUrl();
+    }
+
+    /**
+     * Stripe-Schlüssel je Tenant und Plan, damit gleiche App-Schlüssel verschiedener Kunden nie kollidieren.
+     * Als SHA-256 über Tenant, Plan und App-Schlüssel hat er immer 73 Zeichen und bleibt unter Stripes
+     * Grenze von 255 Zeichen, egal wie lang Plan-Code und App-Schlüssel sind.
+     */
+    static String stripeIdempotencyKey(UUID tenantId, String planCode, String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return null;
+        }
+        if (!IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
+            throw new IllegalArgumentException("Invalid Idempotency-Key");
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            // Längenpräfixe, damit z. B. Plan "A:B" + Schlüssel "C" nicht dasselbe ergibt wie Plan "A" + "B:C".
+            String material = tenantId + "|" + planCode.length() + ":" + planCode + "|" + idempotencyKey.length() + ":" + idempotencyKey;
+            return "checkout:" + HexFormat.of().formatHex(digest.digest(material.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    /**
+     * Status einer konkreten Checkout-Session des Tenants, direkt bei Stripe abgefragt (kein Warten auf den
+     * Webhook). Eine bezahlte Einmalzahlung wird dabei verbucht. Gehört die Session nicht zum Tenant,
+     * gilt sie als nicht gefunden.
+     */
+    public CheckoutStatusResponse getCheckoutStatus(UUID tenantId, String sessionId) throws StripeException {
+        if (sessionId == null || !CHECKOUT_SESSION_ID.matcher(sessionId).matches()) {
+            throw new CheckoutSessionNotFoundException();
+        }
+
+        Session session;
+        try {
+            session = checkoutGateway.retrieve(sessionId);
+        } catch (com.stripe.exception.InvalidRequestException e) {
+            throw new CheckoutSessionNotFoundException();
+        }
+
+        Map<String, String> metadata = session.getMetadata();
+        String sessionTenant = metadata != null ? metadata.get("tenant_id") : null;
+        if (sessionTenant == null || !sessionTenant.equals(tenantId.toString())) {
+            throw new CheckoutSessionNotFoundException();
+        }
+
+        // Eine Test-Session darf im Live-Betrieb nie als bezahlt gelten (und umgekehrt), auch wenn
+        // versehentlich ein Schlüssel des anderen Modus hinterlegt ist. Abweichung = nicht gefunden.
+        if (session.getLivemode() == null || session.getLivemode() != stripeConfig.isLiveMode()) {
+            log.warn("Checkout session {} has livemode={} but Kitly runs in {} mode, refusing",
+                    session.getId(), session.getLivemode(), stripeConfig.isLiveMode() ? "live" : "test");
+            throw new CheckoutSessionNotFoundException();
+        }
+
+        String planCode = metadata.get("plan_code");
+        boolean paid = "complete".equals(session.getStatus()) && "paid".equals(session.getPaymentStatus());
+
+        if (paid && "payment".equals(session.getMode())) {
+            oneTimePaymentService.recordPaid(tenantId, planCode, session.getId(), session.getPaymentIntent(),
+                    session.getAmountTotal(), session.getCurrency());
+        }
+
+        return CheckoutStatusResponse.builder()
+                .sessionId(session.getId())
+                .tenantId(tenantId)
+                .planCode(planCode)
+                .mode(session.getMode())
+                .status(session.getStatus())
+                .paymentStatus(session.getPaymentStatus())
+                .amountTotal(session.getAmountTotal())
+                .currency(session.getCurrency())
+                .paid(paid)
+                .build();
+    }
+
+    /** Checkout-Session unbekannt, ungültig oder von einem anderen Tenant. */
+    public static class CheckoutSessionNotFoundException extends RuntimeException {
+        public CheckoutSessionNotFoundException() {
+            super("Checkout session not found");
+        }
     }
 
     private String resolveFrontendUrl(String appId) {
