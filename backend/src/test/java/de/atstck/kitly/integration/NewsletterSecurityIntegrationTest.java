@@ -160,6 +160,21 @@ class NewsletterSecurityIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(PENDING_EMAIL).getFirstName()).isEqualTo("Erika");
     }
 
+    @Test
+    void steuerzeichenErgebenUnabhaengigVomZustandDenselbenFehler() throws Exception {
+        // JSON-Escape für ein NUL-Zeichen, das PostgreSQL in Textspalten nicht speichern kann
+        String mitNul = "Max\\u0000";
+        String neu = subscribeResponse("noch.ein.beispiel@example.com", mitNul, 400);
+        String ausstehend = subscribeResponse(PENDING_EMAIL, mitNul, 400);
+        String bestaetigt = subscribeResponse(CONFIRMED_EMAIL, mitNul, 400);
+
+        assertThat(ausstehend).isEqualTo(neu);
+        assertThat(bestaetigt).isEqualTo(neu);
+        assertThat(newsletterSubscriptionRepository.findByEmailAndChannel("noch.ein.beispiel@example.com", CHANNEL))
+                .isEmpty();
+        assertThat(stored(PENDING_EMAIL).getFirstName()).isEqualTo("Erika");
+    }
+
     private String subscribeResponse(String email, String firstName, int expectedStatus) throws Exception {
         return mockMvc.perform(post("/api/newsletter/subscribe")
                         .contentType(MediaType.APPLICATION_JSON)
