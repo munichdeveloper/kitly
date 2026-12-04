@@ -18,16 +18,22 @@ Get your Kitly SaaS platform running in under 5 minutes!
 git clone https://github.com/munichdeveloper/kitly.git
 cd kitly
 
-# 2. Start all services
+# 2. Set a password for the local development database (any value, there is no default)
+echo "DEV_POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+
+# 3. Start all services
 docker-compose up
 
 # That's it! 🎉
 ```
 
+> `docker-compose.yml` is for local development only. Without `DEV_POSTGRES_PASSWORD` it refuses to start,
+> and the database port is bound to `127.0.0.1`. For servers use `docker-compose-production.yml`.
+
 **Access the application:**
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:8080/api
-- **Database**: PostgreSQL on localhost:5432
+- **Database**: PostgreSQL on localhost:5432 (reachable from your own machine only)
 
 ### Option 2: Local Development
 
@@ -231,7 +237,7 @@ Key settings in `backend/.env`:
 # Database
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/kitlydb
 SPRING_DATASOURCE_USERNAME=postgres
-SPRING_DATASOURCE_PASSWORD=postgres
+SPRING_DATASOURCE_PASSWORD=<same value as DEV_POSTGRES_PASSWORD>
 
 # JWT Secrets (CHANGE IN PRODUCTION!)
 JWT_SECRET=your-production-secret-here
@@ -306,6 +312,15 @@ docker-compose up
 **Problem**: Database data persists
 ```bash
 # Remove volumes
+docker-compose down -v
+docker-compose up
+```
+
+**Problem**: Backend cannot log in to the database after changing `DEV_POSTGRES_PASSWORD`
+
+The password is only applied when the database volume is created. Either set the old value again
+(volumes created before this variable existed use `postgres`) or recreate the volume:
+```bash
 docker-compose down -v
 docker-compose up
 ```
