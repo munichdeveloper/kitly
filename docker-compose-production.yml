@@ -21,6 +21,9 @@ services:
       - LETSENCRYPT_EMAIL=johannes.hinkov+letsencrypt@gmail.com
       - FRONTEND_URL=${FRONTEND_URL}
       - FRONTEND_APP_URL=${FRONTEND_APP_URL}
+      # JWT-Signierschlüssel (Pflicht, je mindestens 64 Byte, z. B. openssl rand -hex 64)
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SESSION_SECRET=${JWT_SESSION_SECRET}
       # E-Mail-Verifizierung
       - EMAIL_VERIFICATION_ENABLED=${EMAIL_VERIFICATION_ENABLED:-true}
       - EMAIL_VERIFICATION_TOKEN_VALIDITY_HOURS=${EMAIL_VERIFICATION_TOKEN_VALIDITY_HOURS:-24}

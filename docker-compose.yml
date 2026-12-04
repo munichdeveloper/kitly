@@ -50,6 +50,9 @@ services:
       # Frontend URL
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
       - FRONTEND_APP_URL=${FRONTEND_APP_URL}
+      # JWT-Signierschlüssel (Pflicht, je mindestens 64 Byte)
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SESSION_SECRET=${JWT_SESSION_SECRET}
     networks:
       - kitly-network
     depends_on:

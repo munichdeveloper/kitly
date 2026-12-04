@@ -31,10 +31,10 @@ stripe:
     on-startup: false
 
 jwt:
-  secret: test-secret-key-for-jwt-token-signing
+  secret: test-secret-key-for-jwt-token-signing-only-for-tests-0123456789abcdef
   expiration: 86400000
   session:
-    secret: test-session-secret-key-for-jwt-token-signing
+    secret: test-session-secret-key-for-jwt-token-signing-only-for-tests-0123456789
     expiration: 900000
 
 logging:
