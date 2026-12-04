@@ -1,0 +1,40 @@
+name: Image
+
+# Baut das Backend-Image auf dem GitHub-Runner und veröffentlicht es in ghcr.
+# Genutzt von Umgebungen, die nicht selbst bauen (z. B. die Kitly-Testinstanz
+# im Stripe-Testmodus auf dem Hostinger-VPS). Die Produktion baut weiter über
+# „Deploy to Production“.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/munichdeveloper/kitly-backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: docker build backend --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:main"
+      - name: Image veröffentlichen
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:main"
