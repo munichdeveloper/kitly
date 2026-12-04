@@ -25,6 +25,9 @@
 git clone https://github.com/munichdeveloper/kitly.git
 cd kitly
 
+# Password for the local development database (any value, there is no default)
+echo "DEV_POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+
 # Start all services
 docker-compose up
 

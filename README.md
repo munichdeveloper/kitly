@@ -101,13 +101,17 @@ kitly/
 ```bash
 git clone https://github.com/munichdeveloper/kitly.git
 cd kitly
+# Password for the local development database (any value, there is no default)
+echo "DEV_POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker-compose up
 ```
 
 Access the application:
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:8080/api
-- **PostgreSQL**: localhost:5432
+- **PostgreSQL**: localhost:5432 (reachable from your own machine only)
+
+`docker-compose.yml` is for local development only. For servers use `docker-compose-production.yml`.
 
 ### Option 2: Local Development
 
@@ -151,7 +155,7 @@ Frontend will be available at `http://localhost:3000`
 ### Development Database
 - **URL**: `jdbc:postgresql://localhost:5432/kitlydb`
 - **Username**: `postgres`
-- **Password**: `postgres`
+- **Password**: the value of `DEV_POSTGRES_PASSWORD` in your `.env` (no default)
 
 ### JWT Configuration
 - **Secret**: Change in production! (See `.env.example`)

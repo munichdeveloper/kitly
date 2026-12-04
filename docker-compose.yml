@@ -1,14 +1,18 @@
 version: '3.8'
 
+# Nur für die lokale Entwicklung. Produktion läuft mit docker-compose-production.yml.
 services:
   db:
     image: postgres:15-alpine
     ports:
-      - "5432:5432"
+      # Nur auf dem eigenen Rechner erreichbar. Nie ohne 127.0.0.1 veröffentlichen:
+      # ein offener Port 5432 wird im Internet innerhalb von Minuten gefunden.
+      - "127.0.0.1:5432:5432"
     environment:
       - POSTGRES_DB=kitlydb
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      # Bewusst ohne Standardwert: ohne DEV_POSTGRES_PASSWORD bricht der Start ab.
+      - "POSTGRES_PASSWORD=${DEV_POSTGRES_PASSWORD:?DEV_POSTGRES_PASSWORD fehlt. Diese Datei ist nur fuer die lokale Entwicklung, siehe QUICKSTART.md}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -30,7 +34,7 @@ services:
       - JAVA_OPTS=-Xmx512m -Xms256m
       - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/kitlydb
       - SPRING_DATASOURCE_USERNAME=postgres
-      - SPRING_DATASOURCE_PASSWORD=postgres
+      - "SPRING_DATASOURCE_PASSWORD=${DEV_POSTGRES_PASSWORD:?DEV_POSTGRES_PASSWORD fehlt. Diese Datei ist nur fuer die lokale Entwicklung, siehe QUICKSTART.md}"
       # E-Mail-Verifizierung (standardmäßig deaktiviert)
       - EMAIL_VERIFICATION_ENABLED=${EMAIL_VERIFICATION_ENABLED:-false}
       - EMAIL_VERIFICATION_TOKEN_VALIDITY_HOURS=${EMAIL_VERIFICATION_TOKEN_VALIDITY_HOURS:-24}
