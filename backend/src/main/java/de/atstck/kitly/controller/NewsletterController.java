@@ -1,19 +1,21 @@
 package de.atstck.kitly.controller;
 
 import de.atstck.kitly.dto.NewsletterSubscribeRequest;
-import de.atstck.kitly.dto.NewsletterSubscriptionResponse;
-import de.atstck.kitly.entity.NewsletterSubscription;
 import de.atstck.kitly.service.NewsletterService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/newsletter")
 public class NewsletterController {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(NewsletterController.class);
 
     private final NewsletterService newsletterService;
 
@@ -28,7 +30,7 @@ public class NewsletterController {
     @PostMapping("/subscribe")
     public ResponseEntity<?> subscribe(@Valid @RequestBody NewsletterSubscribeRequest request) {
         try {
-            NewsletterSubscription subscription = newsletterService.subscribe(
+            newsletterService.subscribe(
                     request.getEmail(),
                     request.getChannel(),
                     request.getFirstName(),
@@ -36,39 +38,15 @@ public class NewsletterController {
                     request.getLocale()
             );
 
-            NewsletterSubscriptionResponse response = toResponse(subscription);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abonnieren des Newsletters: " + e.getMessage()
+            // Bewusst ohne Daten des Abonnements: sonst ließe sich über die
+            // Anmeldung abfragen, ob und mit welchem Namen eine Adresse eingetragen ist.
+            return ResponseEntity.ok(Map.of(
+                    "message", "Bitte bestätige die Anmeldung über den Link in der E-Mail.",
+                    "success", true
             ));
-        }
-    }
-
-    /**
-     * Newsletter abmelden (mit E-Mail und Kanal)
-     * POST /api/newsletter/unsubscribe
-     */
-    @PostMapping("/unsubscribe")
-    public ResponseEntity<?> unsubscribe(@RequestParam String email, @RequestParam String channel) {
-        try {
-            boolean success = newsletterService.unsubscribe(email, channel);
-            if (success) {
-                return ResponseEntity.ok(Map.of(
-                        "message", "Erfolgreich vom Newsletter abgemeldet",
-                        "success", true
-                ));
-            } else {
-                return ResponseEntity.badRequest().body(Map.of(
-                        "message", "Kein aktives Abonnement gefunden",
-                        "success", false
-                ));
-            }
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abmelden: " + e.getMessage(),
-                    "success", false
-            ));
+            LOGGER.error("Newsletter-Anmeldung fehlgeschlagen", e);
+            return serverError();
         }
     }
 
@@ -92,10 +70,8 @@ public class NewsletterController {
                 ));
             }
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler bei der Bestätigung: " + e.getMessage(),
-                    "success", false
-            ));
+            LOGGER.error("Bestätigung der Newsletter-Anmeldung fehlgeschlagen", e);
+            return serverError();
         }
     }
 
@@ -119,91 +95,18 @@ public class NewsletterController {
                 ));
             }
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abmelden: " + e.getMessage(),
-                    "success", false
-            ));
+            LOGGER.error("Newsletter-Abmeldung per Token fehlgeschlagen", e);
+            return serverError();
         }
     }
 
     /**
-     * Abonnement-Status prüfen
-     * GET /api/newsletter/status?email=...&channel=...
+     * Generische Antwort bei unerwarteten Fehlern: keine internen Details nach außen.
      */
-    @GetMapping("/status")
-    public ResponseEntity<?> checkStatus(@RequestParam String email, @RequestParam String channel) {
-        try {
-            boolean isSubscribed = newsletterService.isSubscribed(email, channel);
-            return ResponseEntity.ok(Map.of(
-                    "email", email,
-                    "channel", channel,
-                    "subscribed", isSubscribed
-            ));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Prüfen des Status: " + e.getMessage()
-            ));
-        }
-    }
-
-    /**
-     * Alle aktiven Abonnements für eine E-Mail-Adresse abrufen
-     * GET /api/newsletter/subscriptions?email=...
-     */
-    @GetMapping("/subscriptions")
-    public ResponseEntity<?> getSubscriptionsByEmail(@RequestParam String email) {
-        try {
-            List<NewsletterSubscription> subscriptions = newsletterService.getActiveSubscriptionsByEmail(email);
-            List<NewsletterSubscriptionResponse> responses = subscriptions.stream()
-                    .map(this::toResponse)
-                    .toList();
-            return ResponseEntity.ok(responses);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abrufen der Abonnements: " + e.getMessage()
-            ));
-        }
-    }
-
-    /**
-     * Alle aktiven Abonnements für einen Kanal abrufen (Admin)
-     * GET /api/newsletter/channel/{channel}/subscribers
-     */
-    @GetMapping("/channel/{channel}/subscribers")
-    public ResponseEntity<?> getSubscribersByChannel(@PathVariable String channel) {
-        try {
-            List<NewsletterSubscription> subscriptions = newsletterService.getActiveSubscriptionsByChannel(channel);
-            List<NewsletterSubscriptionResponse> responses = subscriptions.stream()
-                    .map(this::toResponse)
-                    .toList();
-            return ResponseEntity.ok(Map.of(
-                    "channel", channel,
-                    "count", responses.size(),
-                    "subscribers", responses
-            ));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abrufen der Abonnenten: " + e.getMessage()
-            ));
-        }
-    }
-
-    /**
-     * Hilfsmethode zum Konvertieren von Entity zu Response DTO
-     */
-    private NewsletterSubscriptionResponse toResponse(NewsletterSubscription subscription) {
-        return NewsletterSubscriptionResponse.builder()
-                .id(subscription.getId())
-                .email(subscription.getEmail())
-                .channel(subscription.getChannel())
-                .active(subscription.isActive())
-                .confirmed(subscription.isConfirmed())
-                .subscribedAt(subscription.getSubscribedAt())
-                .confirmedAt(subscription.getConfirmedAt())
-                .unsubscribedAt(subscription.getUnsubscribedAt())
-                .firstName(subscription.getFirstName())
-                .lastName(subscription.getLastName())
-                .locale(subscription.getLocale())
-                .build();
+    private static ResponseEntity<Map<String, Object>> serverError() {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                "message", "Die Anfrage konnte gerade nicht verarbeitet werden. Bitte später erneut versuchen.",
+                "success", false
+        ));
     }
 }
