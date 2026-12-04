@@ -3,6 +3,9 @@ package de.atstck.kitly.controller;
 import de.atstck.kitly.dto.NewsletterSubscribeRequest;
 import de.atstck.kitly.service.NewsletterService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,6 +14,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/newsletter")
 public class NewsletterController {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(NewsletterController.class);
 
     private final NewsletterService newsletterService;
 
@@ -40,9 +45,8 @@ public class NewsletterController {
                     "success", true
             ));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abonnieren des Newsletters"
-            ));
+            LOGGER.error("Newsletter-Anmeldung fehlgeschlagen", e);
+            return serverError();
         }
     }
 
@@ -66,10 +70,8 @@ public class NewsletterController {
                 ));
             }
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler bei der Bestätigung: " + e.getMessage(),
-                    "success", false
-            ));
+            LOGGER.error("Bestätigung der Newsletter-Anmeldung fehlgeschlagen", e);
+            return serverError();
         }
     }
 
@@ -93,10 +95,18 @@ public class NewsletterController {
                 ));
             }
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Fehler beim Abmelden: " + e.getMessage(),
-                    "success", false
-            ));
+            LOGGER.error("Newsletter-Abmeldung per Token fehlgeschlagen", e);
+            return serverError();
         }
+    }
+
+    /**
+     * Generische Antwort bei unerwarteten Fehlern: keine internen Details nach außen.
+     */
+    private static ResponseEntity<Map<String, Object>> serverError() {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                "message", "Die Anfrage konnte gerade nicht verarbeitet werden. Bitte später erneut versuchen.",
+                "success", false
+        ));
     }
 }
