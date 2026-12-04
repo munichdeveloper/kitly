@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -105,29 +104,6 @@ public class NewsletterService {
     }
 
     /**
-     * Meldet einen User von einem Newsletter-Kanal ab
-     *
-     * @param email E-Mail-Adresse
-     * @param channel Kanal
-     * @return true wenn erfolgreich abgemeldet
-     */
-    @Transactional
-    public boolean unsubscribe(String email, String channel) {
-        Optional<NewsletterSubscription> subscriptionOpt = subscriptionRepository.findByEmailAndChannel(email, channel);
-
-        if (subscriptionOpt.isPresent() && subscriptionOpt.get().isActive()) {
-            NewsletterSubscription subscription = subscriptionOpt.get();
-            subscription.setActive(false);
-            subscription.setUnsubscribedAt(LocalDateTime.now());
-            subscriptionRepository.save(subscription);
-            logger.info("Unsubscribed {} from channel {}", email, channel);
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
      * Bestätigt ein Newsletter-Abonnement via Confirmation-Token (Double Opt-In)
      *
      * @param token Confirmation-Token aus der E-Mail
@@ -180,42 +156,6 @@ public class NewsletterService {
         }
 
         return false;
-    }
-
-    /**
-     * Gibt alle aktiven und bestätigten Abonnements für einen Kanal zurück
-     *
-     * @param channel Kanal
-     * @return Liste der aktiven und bestätigten Subscriptions
-     */
-    public List<NewsletterSubscription> getActiveSubscriptionsByChannel(String channel) {
-        return subscriptionRepository.findByChannelAndActiveTrue(channel).stream()
-                .filter(NewsletterSubscription::isConfirmed)
-                .toList();
-    }
-
-    /**
-     * Gibt alle aktiven und bestätigten Abonnements für eine E-Mail-Adresse zurück
-     *
-     * @param email E-Mail-Adresse
-     * @return Liste der aktiven und bestätigten Subscriptions
-     */
-    public List<NewsletterSubscription> getActiveSubscriptionsByEmail(String email) {
-        return subscriptionRepository.findByEmailAndActiveTrue(email).stream()
-                .filter(NewsletterSubscription::isConfirmed)
-                .toList();
-    }
-
-    /**
-     * Prüft ob ein User für einen Kanal abonniert und bestätigt ist
-     *
-     * @param email E-Mail-Adresse
-     * @param channel Kanal
-     * @return true wenn aktives und bestätigtes Abonnement existiert
-     */
-    public boolean isSubscribed(String email, String channel) {
-        Optional<NewsletterSubscription> subscription = subscriptionRepository.findByEmailAndChannel(email, channel);
-        return subscription.isPresent() && subscription.get().isActive() && subscription.get().isConfirmed();
     }
 
     /**
