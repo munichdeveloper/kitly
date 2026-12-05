@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -30,6 +31,13 @@ public class JwtUtil {
     
     @Value("${jwt.session.expiration}")
     private Long sessionExpiration;
+
+    /** Bricht den Start ab, wenn ein Signierschlüssel fehlt, zu kurz oder öffentlich bekannt ist (kitly#57). */
+    @PostConstruct
+    void validateSecrets() {
+        JwtSecretValidator.validate("JWT_SECRET", secret);
+        JwtSecretValidator.validate("JWT_SESSION_SECRET", sessionSecret);
+    }
     
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);

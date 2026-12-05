@@ -51,10 +51,11 @@ stripe:
     on-startup: ${STRIPE_CONSISTENCY_CHECK_ON_STARTUP:true}
 
 jwt:
-  secret: kitly-secret-key-for-jwt-token-signing-please-change-in-production
+  # Pflicht: zufällig, mindestens 64 Byte (HS512), z. B. per 'openssl rand -hex 64'. Ohne Wert startet das Backend nicht.
+  secret: ${JWT_SECRET:}
   expiration: 86400000 # 24 hours in milliseconds
   session:
-    secret: ${JWT_SESSION_SECRET:session-secret-key-for-jwt-token-signing-please-change-in-production}
+    secret: ${JWT_SESSION_SECRET:}
     expiration: 900000  # 15 minutes in milliseconds
 
 cors:

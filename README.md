@@ -103,6 +103,9 @@ git clone https://github.com/munichdeveloper/kitly.git
 cd kitly
 # Password for the local development database (any value, there is no default)
 echo "DEV_POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+# JWT signing keys (required, at least 64 bytes each; the backend refuses to start without them)
+echo "JWT_SECRET=$(openssl rand -hex 64)" >> .env
+echo "JWT_SESSION_SECRET=$(openssl rand -hex 64)" >> .env
 docker-compose up
 ```
 
@@ -126,6 +129,7 @@ createdb kitlydb
 cd backend
 cp .env.example .env  # Configure your environment
 mvn clean install
+export JWT_SECRET=$(openssl rand -hex 64) JWT_SESSION_SECRET=$(openssl rand -hex 64)
 mvn spring-boot:run
 ```
 
@@ -158,7 +162,7 @@ Frontend will be available at `http://localhost:3000`
 - **Password**: the value of `DEV_POSTGRES_PASSWORD` in your `.env` (no default)
 
 ### JWT Configuration
-- **Secret**: Change in production! (See `.env.example`)
+- **Secrets**: `JWT_SECRET` and `JWT_SESSION_SECRET` are required environment variables, random and at least 64 bytes each (HS512), e.g. `openssl rand -hex 64`. There is no default: the backend refuses to start when a value is missing, too short or a former built-in default. Changing them signs every user out once.
 - **Token Expiration**: 24 hours
 - **Session Expiration**: 15 minutes
 
