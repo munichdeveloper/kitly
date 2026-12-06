@@ -29,4 +29,6 @@ public class CheckoutStatusResponse {
     private Long amountTotal;
     private String currency;
     private boolean paid;
+    /** Nur Testinstanzen (kitly#60): Zahlung wurde über den Testschalter simuliert. */
+    private boolean simulated;
 }

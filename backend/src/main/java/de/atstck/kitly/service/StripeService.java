@@ -46,6 +46,8 @@ public class StripeService {
     private final PlanService planService;
     private final StripeConsistencyService stripeConsistencyService;
     private final StripeCheckoutGateway checkoutGateway;
+    /** Nur gesetzt, wenn der Testschalter aktiv ist (kitly#60). */
+    private de.atstck.kitly.testsupport.CheckoutSimulation checkoutSimulation;
     private final OneTimePaymentService oneTimePaymentService;
 
     private static final Pattern CHECKOUT_SESSION_ID = Pattern.compile("^cs_(test|live)_[A-Za-z0-9]{8,200}$");
@@ -154,6 +156,11 @@ public class StripeService {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCheckoutSimulation(de.atstck.kitly.testsupport.CheckoutSimulation checkoutSimulation) {
+        this.checkoutSimulation = checkoutSimulation;
+    }
+
     /**
      * Status einer konkreten Checkout-Session des Tenants, direkt bei Stripe abgefragt (kein Warten auf den
      * Webhook). Eine bezahlte Einmalzahlung wird dabei verbucht. Gehört die Session nicht zum Tenant,
@@ -186,11 +193,24 @@ public class StripeService {
         }
 
         String planCode = metadata.get("plan_code");
-        boolean paid = "complete".equals(session.getStatus()) && "paid".equals(session.getPaymentStatus());
+        String status = session.getStatus();
+        String paymentStatus = session.getPaymentStatus();
+        boolean paid = "complete".equals(status) && "paid".equals(paymentStatus);
+
+        // Nur Testinstanzen (kitly#60): eine vorgemerkte Stripe-Test-Session gilt als bezahlt. Ohne den
+        // Testschalter gibt es die Bean nicht; CheckoutSimulation prüft zusätzlich Testmodus und livemode.
+        boolean simulated = false;
+        if (!paid && checkoutSimulation != null && checkoutSimulation.isSimulatedPaid(session)) {
+            simulated = true;
+            paid = true;
+            status = "complete";
+            paymentStatus = "paid";
+            log.warn("TESTSCHALTER: Checkout-Session {} gilt als bezahlt (simuliert).", session.getId());
+        }
 
         if (paid && "payment".equals(session.getMode())) {
-            oneTimePaymentService.recordPaid(tenantId, planCode, session.getId(), session.getPaymentIntent(),
-                    session.getAmountTotal(), session.getCurrency());
+            oneTimePaymentService.recordPaid(tenantId, planCode, session.getId(),
+                    simulated ? null : session.getPaymentIntent(), session.getAmountTotal(), session.getCurrency());
         }
 
         return CheckoutStatusResponse.builder()
@@ -198,11 +218,12 @@ public class StripeService {
                 .tenantId(tenantId)
                 .planCode(planCode)
                 .mode(session.getMode())
-                .status(session.getStatus())
-                .paymentStatus(session.getPaymentStatus())
+                .status(status)
+                .paymentStatus(paymentStatus)
                 .amountTotal(session.getAmountTotal())
                 .currency(session.getCurrency())
                 .paid(paid)
+                .simulated(simulated)
                 .build();
     }
 

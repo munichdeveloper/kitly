@@ -63,6 +63,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/newsletter/confirm/*", "/api/newsletter/unsubscribe/*").permitAll()
                         // Service-to-service: InternalEntitlementController checks its own service key
                         .requestMatchers("/api/internal/**").permitAll()
+                        // Nur Testinstanzen (kitly#60): Controller existiert nur mit Testschalter und prüft
+                        // eigenen Schlüssel, Stripe-Testmodus und livemode der Session. Sonst 404.
+                        .requestMatchers(HttpMethod.POST, "/api/test-support/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
