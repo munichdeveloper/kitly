@@ -31,7 +31,7 @@ class CheckoutSimulationDisabledIntegrationTest extends BaseIntegrationTest {
                         .header("X-Kitly-Test-Support-Key", "x".repeat(40)))
                 // Kein Handler vorhanden: Spring meldet NoResourceFoundException (der globale Handler macht daraus
                 // heute für jeden unbekannten Pfad einen 500er). Entscheidend: es gibt keine erfolgreiche Antwort.
-                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotBetween(200, 299))
+                .andExpect(result -> assertThat(result.getResponse().getStatus() / 100).isNotEqualTo(2))
                 .andExpect(result -> assertThat(result.getResolvedException())
                         .isInstanceOf(org.springframework.web.servlet.resource.NoResourceFoundException.class));
     }
