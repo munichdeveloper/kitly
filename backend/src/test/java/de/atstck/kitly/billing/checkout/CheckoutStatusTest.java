@@ -180,4 +180,51 @@ class CheckoutStatusTest {
         verify(repository).insertIfAbsent(any(), eq(tenantId), eq("P"), eq("cs_test_1"), eq("pi"), eq(1L), eq("eur"), any());
         verify(repository, never()).save(any());
     }
+
+    // --- Testschalter (kitly#60) ---------------------------------------------------------------------
+
+    private de.atstck.kitly.testsupport.CheckoutSimulation simulationMarking(Session session) {
+        de.atstck.kitly.testsupport.CheckoutSimulation simulation = mock(de.atstck.kitly.testsupport.CheckoutSimulation.class);
+        when(simulation.isSimulatedPaid(session)).thenReturn(true);
+        stripeService.setCheckoutSimulation(simulation);
+        return simulation;
+    }
+
+    @Test
+    void simulatedOpenTestSession_isPaidSimulatedAndRecordedWithoutPaymentIntent() throws Exception {
+        Session open = session("payment", "open", "unpaid", tenantId.toString());
+        when(checkoutGateway.retrieve("cs_test_abcdef123456")).thenReturn(open);
+        simulationMarking(open);
+
+        CheckoutStatusResponse status = stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456");
+
+        assertThat(status.isPaid()).isTrue();
+        assertThat(status.isSimulated()).isTrue();
+        assertThat(status.getStatus()).isEqualTo("complete");
+        assertThat(status.getPaymentStatus()).isEqualTo("paid");
+        verify(oneTimePaymentService).recordPaid(tenantId, "DSB_POTENZIALANALYSE", "cs_test_abcdef123456",
+                null, 99000L, "eur");
+    }
+
+    @Test
+    void simulatedSessionOfAnotherTenant_isStillNotFound() throws Exception {
+        Session foreign = session("payment", "open", "unpaid", UUID.randomUUID().toString());
+        when(checkoutGateway.retrieve(anyString())).thenReturn(foreign);
+        stripeService.setCheckoutSimulation(mock(de.atstck.kitly.testsupport.CheckoutSimulation.class));
+
+        assertThatThrownBy(() -> stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456"))
+                .isInstanceOf(StripeService.CheckoutSessionNotFoundException.class);
+        verifyNoInteractions(oneTimePaymentService);
+    }
+
+    @Test
+    void withoutSimulationBean_openSessionStaysUnpaid() throws Exception {
+        when(checkoutGateway.retrieve(anyString())).thenReturn(session("payment", "open", "unpaid", tenantId.toString()));
+
+        CheckoutStatusResponse status = stripeService.getCheckoutStatus(tenantId, "cs_test_abcdef123456");
+
+        assertThat(status.isPaid()).isFalse();
+        assertThat(status.isSimulated()).isFalse();
+        verifyNoInteractions(oneTimePaymentService);
+    }
 }

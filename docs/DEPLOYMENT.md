@@ -426,6 +426,33 @@ mvn flyway:migrate \
 - [ ] Configure log aggregation
 - [ ] Implement security headers
 - [ ] Regular security updates
+- [ ] `KITLY_TEST_SUPPORT_CHECKOUT_SIMULATION_ENABLED` is **not** set (see below)
+
+## Test instances only: checkout simulation (kitly#60)
+
+Für automatisierte Ende-zu-Ende-Tests (z. B. den Nachttest der DSB-Website) kann eine **Testinstanz**
+eine Stripe-Checkout-Sitzung als bezahlt simulieren, weil Stripe Checkout selbst nicht automatisiert
+bezahlt werden kann.
+
+**Nie in Produktion einschalten.** Standardmäßig ist der Schalter aus; dann existieren weder Endpunkt noch
+Simulationslogik im Anwendungskontext.
+
+| Variable | Wert |
+|---|---|
+| `KITLY_TEST_SUPPORT_CHECKOUT_SIMULATION_ENABLED` | `true` (nur Testinstanz) |
+| `KITLY_TEST_SUPPORT_KEY` | Zufallswert, mindestens 32 Zeichen; sonst startet Kitly nicht |
+
+Aufruf: `POST /api/test-support/checkout/{sessionId}/simulate-paid` mit Header `X-Kitly-Test-Support-Key`.
+Antwort enthält die `successUrl` der Sitzung; danach meldet `GET /api/billing/checkout/{tenantId}/{sessionId}`
+die Sitzung als bezahlt (`simulated: true`) und legt die Einmalzahlung ohne PaymentIntent an.
+
+Mehrfache Sperren, auch wenn der Schalter versehentlich an ist:
+
+- Kitly muss im Stripe-Modus `test` laufen **und** der Stripe-Schlüssel muss `sk_test_`/`rk_test_` sein.
+- Nur Session-IDs `cs_test_…`, die Stripe mit `livemode=false` zurückgibt; sonst 404.
+- Falscher Schlüssel → 401, Vergleich in konstanter Zeit.
+- Markierungen liegen nur im Speicher und verfallen nach einer Stunde; Webhooks und Abos bleiben unberührt.
+- Beim Start und bei jeder Simulation steht eine WARN-Zeile `TESTSCHALTER` im Log.
 
 ## Monitoring
 
