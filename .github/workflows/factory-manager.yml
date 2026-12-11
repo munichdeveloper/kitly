@@ -1,81 +1,39 @@
-name: Software Factory
-run-name: Factory ${{ (github.event_name == 'push' || github.event_name == 'workflow_run') && 'notify' || inputs.mode || 'manager' }} ${{ inputs.execution_id }}
+name: Factory Temporal executor
+run-name: SF Temporal ${{ fromJSON(inputs.request).executionId }} ${{ inputs.binding }}
 on:
-  push:
-  workflow_run:
-    workflows: [Test]
-    types: [completed]
-  schedule:
-    - cron: '17 */2 * * *'
   workflow_dispatch:
     inputs:
-      mode:
-        type: choice
-        options: [manager, merge, notify, check-slack, bootstrap, worker]
-        default: manager
-      execution_id:
+      request:
         type: string
-        default: ''
-      issue_number:
+        required: true
+      binding:
         type: string
-        default: ''
-      dry_run:
-        type: boolean
-        default: false
-permissions: {}
+        required: true
+      validation:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+  packages: read
 concurrency:
-  group: ${{ github.repository }}-software-factory-${{ inputs.mode == 'worker' && inputs.execution_id || 'manager' }}
+  group: sf-temporal-${{ fromJSON(inputs.request).executionId }}
   cancel-in-progress: false
 jobs:
-  factory:
-    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
-    runs-on: ${{ vars.SF_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 35
+  code:
     permissions:
       contents: read
-      issues: write
-      pull-requests: write
-      actions: write
-    steps:
-      - uses: munichdeveloper/software-factory@f8e9ac43ee2d67dfd3db05aeac7d42f44bf7d05c
-        with:
-          mode: ${{ (github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.mode == 'merge') && 'notify' || inputs.mode || 'manager' }}
-          execution-id: ${{ inputs.execution_id || '' }}
-          issue-number: ${{ inputs.issue_number || '' }}
-          dry-run: ${{ inputs.dry_run || false }}
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
-  merge:
-    needs: factory
-    if: ${{ !cancelled() && inputs.mode != 'worker' && inputs.mode != 'check-slack' && inputs.mode != 'notify' && inputs.mode != 'bootstrap' && (needs.factory.result == 'success' || (needs.factory.result == 'failure' && (github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.mode == 'merge'))) }}
-    runs-on: ${{ vars.SF_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      checks: read
-      statuses: read
-      actions: write
-    steps:
-      - uses: munichdeveloper/software-factory@f8e9ac43ee2d67dfd3db05aeac7d42f44bf7d05c
-        with:
-          mode: merge
-          dry-run: ${{ inputs.dry_run || false }}
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-  merge-notifications:
-    needs: merge
-    if: always() && needs.merge.result != 'skipped'
-    runs-on: ${{ vars.SF_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
       actions: read
-    steps:
-      - uses: munichdeveloper/software-factory@f8e9ac43ee2d67dfd3db05aeac7d42f44bf7d05c
-        with:
-          mode: notify
-          dry-run: ${{ inputs.dry_run || false }}
-          slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+      id-token: write
+      packages: read
+    uses: munichdeveloper/software-factory/.github/workflows/temporal-coding-executor.yml@f8e9ac43ee2d67dfd3db05aeac7d42f44bf7d05c
+    with:
+      factory-ref: f8e9ac43ee2d67dfd3db05aeac7d42f44bf7d05c
+      harness-ref: f56897320e26c03ebf460d029b6ba19390db63f5
+      request: ${{ inputs.request }}
+      validation: ${{ inputs.validation }}
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

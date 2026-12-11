@@ -9,10 +9,18 @@ manager:
   timeoutMinutes: 15
   maxContextTasks: 20
   maxContextChars: 20000
-  trustedActors: [ "github-actions[bot]" ]
+  trustedActors:
+    - github-actions[bot]
+    - munichdeveloper-sf-manager-local[bot]
 autonomy:
-  profile: supervised
-  overrides: {}
+  profile: autonomous
+  overrides:
+    {
+      merge_pr: deny,
+      close_issue: deny,
+      create_followup: deny,
+      expand_scope: deny
+    }
 execution:
   dryRun: false
   maxParallelWorkers: 1
@@ -20,6 +28,7 @@ execution:
   maxNewIssues: 3
   workerTimeoutMinutes: 30
   dispatchGraceMinutes: 10
+  engine: temporal
 llm:
   provider: static
   model: gpt-4.1-mini
@@ -29,9 +38,26 @@ llm:
   maxCalls: 1
 workers:
   test:
+    enabled: false
+  coding:
     enabled: true
-    operation: sha256
-  coding: false
+    agents:
+      - agent: claude
+        model: claude-sonnet-5-5
+        reasoningEffort: medium
+      - agent: claude
+        credential: subscription
+        model: claude-sonnet-5-5
+        reasoningEffort: medium
+    retryAgents:
+      - agent: claude
+        model: claude-sonnet-5-5
+        reasoningEffort: high
+      - agent: claude
+        credential: subscription
+        model: claude-sonnet-5-5
+        reasoningEffort: high
+    validationWorkflow: null
   review: false
 reporting:
   persistDecisions: true
