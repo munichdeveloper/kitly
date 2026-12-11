@@ -1,6 +1,6 @@
 version: 1
 factory:
-  enabled: false
+  enabled: true
   scope: "Coordinate explicitly managed repository tasks; run the non-mutating
     test worker."
 manager:
