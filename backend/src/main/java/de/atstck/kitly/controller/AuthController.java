@@ -18,8 +18,11 @@ public class AuthController {
     
     private final AuthService authService;
     
-    public AuthController(AuthService authService) {
+    private final de.atstck.kitly.twofactor.TwoFactorService twoFactorService;
+
+    public AuthController(AuthService authService, de.atstck.kitly.twofactor.TwoFactorService twoFactorService) {
         this.authService = authService;
+        this.twoFactorService = twoFactorService;
     }
     
     @PostMapping("/signup")
@@ -37,6 +40,10 @@ public class AuthController {
         try {
             AuthResponse response = authService.login(request);
             return ResponseEntity.ok(response);
+        } catch (de.atstck.kitly.twofactor.MfaRequiredException e) {
+            return ResponseEntity.ok(java.util.Map.of(
+                    "mfaRequired", true,
+                    "mfaToken", twoFactorService.issueMfaToken(e.getUsername())));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(java.util.Map.of("message", e.getMessage()));
         }

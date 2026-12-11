@@ -74,6 +74,20 @@ public class User {
     @Builder.Default
     private Boolean emailVerified = false;
 
+    /** AES-GCM-verschlüsseltes Base32-Secret (nie Klartext); bei totpEnabled=false ein noch nicht bestätigtes Secret. */
+    @Column(name = "totp_secret")
+    private String totpSecret;
+
+    @Column(name = "totp_enabled", nullable = false)
+    @Builder.Default
+    private Boolean totpEnabled = false;
+
+    @Column(name = "totp_enabled_at")
+    private LocalDateTime totpEnabledAt;
+
+    @Column(name = "totp_last_used_step")
+    private Long totpLastUsedStep;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "tenant_id")
     private Tenant tenant;
