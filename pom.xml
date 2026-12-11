@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Aggregator für die Software Factory: Ihre unabhängige Validierung (Profil maven) erwartet eine pom.xml im
+  Repository-Wurzelverzeichnis. Das Backend bleibt ein eigenständiges Projekt in backend/; CI, Dockerfile und
+  Deploy bauen weiterhin direkt dort.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>de.atstck.kitly</groupId>
+    <artifactId>kitly-aggregator</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>Kitly (Aggregator)</name>
+
+    <modules>
+        <module>backend</module>
+    </modules>
+</project>
