@@ -98,6 +98,8 @@ merge:
     maxFiles: 60
     maxContextBytes: 250000
   postMergeWorkflows: []
+  # No server-side required checks on main (private repo): the Factory checks that the head contains the current base.
+  protection: factory
   # Like controla (Johannes 2026-12-07, SF #466): Factory merges up to medium; from high a model checks for objections.
   risk:
     enabled: true
