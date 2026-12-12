@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -85,12 +86,17 @@ export default function WorkspacesPage() {
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-violet-400 to-purple-400 bg-clip-text text-transparent">Kitly</h1>
                 <p className="text-sm text-zinc-400 mt-1">Welcome back, <span className="text-violet-400 font-semibold">{user?.username}</span></p>
               </div>
+              <div className="flex gap-3">
+              <Link href="/account">
+                <Button variant="secondary">Kontoeinstellungen</Button>
+              </Link>
               <Button variant="secondary" onClick={logout}>
                 <svg className="w-5 h-5 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                 </svg>
                 Logout
               </Button>
+              </div>
             </div>
           </div>
         </header>

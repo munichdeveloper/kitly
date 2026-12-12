@@ -8,6 +8,7 @@ export function middleware(request: NextRequest) {
   const isProtectedRoute = 
     request.nextUrl.pathname.startsWith('/workspaces') ||
     request.nextUrl.pathname.startsWith('/dashboard') ||
+    request.nextUrl.pathname.startsWith('/account') ||
     request.nextUrl.pathname.startsWith('/subscriptions');
 
   // If no token and trying to access protected route, redirect to login
@@ -21,5 +22,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/workspaces/:path*', '/dashboard/:path*', '/subscriptions/:path*'],
+  matcher: ['/workspaces/:path*', '/dashboard/:path*', '/account/:path*', '/subscriptions/:path*'],
 };
