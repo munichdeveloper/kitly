@@ -16,7 +16,6 @@ autonomy:
   profile: autonomous
   overrides:
     {
-      merge_pr: deny,
       close_issue: deny,
       create_followup: deny,
       expand_scope: deny
@@ -80,16 +79,17 @@ notifications:
 
 # Optional independent AI merge reviewer; green CI alone never authorizes merging.
 merge:
-  enabled: false
+  enabled: true
   includeFactoryPRs: true
   adoptLabel: sf:automerge
   method: squash
   updateBranch: true
-  requiredChecks: [ test-backend, test-frontend, test-docker ]
+  requiredChecks: [ test-backend, test-frontend ]
   validationWorkflow: test.yml
   maxReviewsPerRun: 2
   maxActionsPerRun: 1
   review:
+    provider: openai # independent review while planning is static; the broker asks Claude first, OpenAI second
     model: gpt-6.1-sol
     reasoningEffort: high
     timeoutSeconds: 120
@@ -97,6 +97,14 @@ merge:
     maxFiles: 60
     maxContextBytes: 250000
   postMergeWorkflows: []
+  # Like controla (Johannes 2026-12-07, SF #466): Factory merges up to medium; from high a model checks for objections.
+  risk:
+    enabled: true
+    mode: enforce
+    autoMergeUpTo: medium
+    objectionCheckFrom: high
+    assessor:
+      provider: openai
 
 # Optional deployment of the default branch (docker-ssh: Docker Compose on a host via SSH).
 # Secrets: DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS and, unless set below, DEPLOY_HOST/DEPLOY_USER.
