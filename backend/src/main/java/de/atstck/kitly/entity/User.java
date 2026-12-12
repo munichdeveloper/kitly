@@ -76,6 +76,7 @@ public class User {
 
     /** AES-GCM-verschlüsseltes Base32-Secret (nie Klartext); bei totpEnabled=false ein noch nicht bestätigtes Secret. */
     @Column(name = "totp_secret")
+    @lombok.ToString.Exclude
     private String totpSecret;
 
     @Column(name = "totp_enabled", nullable = false)

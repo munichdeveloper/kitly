@@ -98,6 +98,42 @@ class AuthServiceTest {
     }
 
     @Test
+    void login_withActiveTwoFactor_throwsMfaRequiredAndIssuesNoToken() {
+        LoginRequest loginRequest = new LoginRequest();
+        loginRequest.setEmail("test@example.com");
+        loginRequest.setPassword("password");
+        testUser.setTotpEnabled(true);
+
+        Authentication authentication = mock(Authentication.class);
+        UserDetails userDetails = mock(UserDetails.class);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(authentication);
+        when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
+
+        de.atstck.kitly.twofactor.MfaRequiredException ex = assertThrows(
+                de.atstck.kitly.twofactor.MfaRequiredException.class, () -> authService.login(loginRequest));
+
+        assertEquals("testuser", ex.getUsername());
+        verify(jwtUtil, never()).generateToken(any(UserDetails.class));
+    }
+
+    @Test
+    void login_withWrongPassword_doesNotRevealTwoFactorState() {
+        LoginRequest loginRequest = new LoginRequest();
+        loginRequest.setEmail("test@example.com");
+        loginRequest.setPassword("wrong");
+
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new org.springframework.security.authentication.BadCredentialsException("bad"));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.login(loginRequest));
+
+        assertFalse(ex instanceof de.atstck.kitly.twofactor.MfaRequiredException);
+        verify(jwtUtil, never()).generateToken(any(UserDetails.class));
+    }
+
+    @Test
     void signup_Success() {
         // Given
         SignupRequest signupRequest = new SignupRequest();

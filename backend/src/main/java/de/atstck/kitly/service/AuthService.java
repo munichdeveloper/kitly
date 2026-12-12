@@ -340,7 +340,6 @@ public class AuthService {
 
             // Get user details from authentication
             UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-            String token = jwtUtil.generateToken(userDetails);
 
             // Load full user entity
             User user = userRepository.findByEmail(request.getEmail())
@@ -350,6 +349,8 @@ public class AuthService {
                 // Passwort stimmt, aber 2FA ist aktiv: kein Token, zweiter Schritt über /api/auth/login/2fa
                 throw new de.atstck.kitly.twofactor.MfaRequiredException(user.getUsername());
             }
+
+            String token = jwtUtil.generateToken(userDetails);
 
             log.info("Login successful for user: {}", user.getUsername());
             return new AuthResponse(token, user.getUsername(), user.getEmail());

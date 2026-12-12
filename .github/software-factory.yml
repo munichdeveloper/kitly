@@ -16,6 +16,7 @@ autonomy:
   profile: autonomous
   overrides:
     {
+      merge_pr: allow,
       close_issue: deny,
       create_followup: deny,
       expand_scope: deny
