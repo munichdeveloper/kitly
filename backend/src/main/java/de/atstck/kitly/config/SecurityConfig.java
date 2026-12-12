@@ -56,6 +56,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // 2FA-Verwaltung braucht eine angemeldete Session (muss vor /api/auth/** stehen)
+                        .requestMatchers("/api/auth/2fa/**").authenticated()
                         .requestMatchers("/api/auth/**", "/api/health", "/api/invites/accept", "/api/plans", "/api/webhooks/**", "/api/billing/webhooks/**", "/api/billing/stripe-mode").permitAll()
                         // Newsletter: nur Anmelden, Bestätigen und Abmelden per Token sind öffentlich.
                         // Alles andere unter /api/newsletter (z. B. Abonnentenlisten) braucht Login.

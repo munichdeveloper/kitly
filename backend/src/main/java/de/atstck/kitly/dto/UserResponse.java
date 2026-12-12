@@ -23,4 +23,5 @@ public class UserResponse {
     private Set<String> roles;
     private LocalDateTime createdAt;
     private Boolean isActive;
+    private Boolean twoFactorEnabled;
 }

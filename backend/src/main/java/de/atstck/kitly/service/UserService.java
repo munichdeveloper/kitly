@@ -49,6 +49,7 @@ public class UserService {
                         .collect(Collectors.toSet()))
                 .createdAt(user.getCreatedAt())
                 .isActive(user.getIsActive())
+                .twoFactorEnabled(Boolean.TRUE.equals(user.getTotpEnabled()))
                 .build();
     }
 }
