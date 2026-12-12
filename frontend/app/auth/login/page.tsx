@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
@@ -14,7 +15,24 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginWithMfa } = useAuth();
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+
+  const describeError = (err: unknown, fallback: string) => {
+    if (err instanceof ApiError && err.status === 429) {
+      const wait = err.retryAfterSeconds;
+      if (wait === undefined) {
+        return 'Zu viele Fehlversuche. Bitte warte einen Moment und versuche es erneut.';
+      }
+      const minutes = Math.ceil(wait / 60);
+      return wait > 90
+        ? `Zu viele Fehlversuche. Bitte warte etwa ${minutes} Minuten und versuche es erneut.`
+        : `Zu viele Fehlversuche. Bitte warte ${wait} Sekunden und versuche es erneut.`;
+    }
+    return (err as Error)?.message || fallback;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,12 +40,26 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login(email, password);
-      console.log('Redirecting to dashboard...');
+      if (mfaToken) {
+        await loginWithMfa(mfaToken, code.trim());
+        router.push('/workspaces');
+        return;
+      }
+      const result = await login(email, password);
+      if (result) {
+        setMfaToken(result.mfaToken);
+        setCode('');
+        setUseRecovery(false);
+        return;
+      }
       router.push('/workspaces');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Login failed:', err);
-      setError(err.message || 'Invalid email or password');
+      if (mfaToken && err instanceof ApiError && err.status === 401) {
+        setError('Ungültiger Code. Bitte versuche es erneut.');
+      } else {
+        setError(describeError(err, 'Invalid email or password'));
+      }
     } finally {
       setLoading(false);
     }
@@ -51,10 +83,44 @@ export default function LoginPage() {
           <h1 className="text-4xl font-bold bg-gradient-to-r from-violet-400 via-purple-400 to-cyan-400 bg-clip-text text-transparent mb-2">
             Welcome to Kitly
           </h1>
-          <p className="text-zinc-400">Sign in to your account</p>
+          <p className="text-zinc-400">
+            {mfaToken ? 'Zwei-Faktor-Anmeldung' : 'Sign in to your account'}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-1">
+          {mfaToken ? (
+            <>
+              <Input
+                label={useRecovery ? 'Recovery-Code' : 'Code aus der Authenticator-App'}
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode={useRecovery ? 'text' : 'numeric'}
+                placeholder={useRecovery ? 'Recovery-Code eingeben' : '6-stelliger Code'}
+              />
+              <div className="flex justify-between text-sm pb-2">
+                <button
+                  type="button"
+                  className="text-violet-400 hover:text-violet-300 transition-colors cursor-pointer"
+                  onClick={() => { setUseRecovery(!useRecovery); setCode(''); setError(''); }}
+                >
+                  {useRecovery ? 'Authenticator-Code verwenden' : 'Recovery-Code verwenden'}
+                </button>
+                <button
+                  type="button"
+                  className="text-zinc-400 hover:text-zinc-300 transition-colors cursor-pointer"
+                  onClick={() => { setMfaToken(null); setCode(''); setPassword(''); setError(''); }}
+                >
+                  Abbrechen
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
           <Input
             label="Email"
             type="email"
@@ -72,6 +138,9 @@ export default function LoginPage() {
             required
             placeholder="Enter your password"
           />
+
+            </>
+          )}
 
           {error && (
             <div className="mb-4 p-4 bg-red-950/50 backdrop-blur-sm border border-red-800 text-red-400 rounded-lg flex items-start">

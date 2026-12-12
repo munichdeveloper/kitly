@@ -6,7 +6,9 @@ import { ApiClient, AuthResponse, UserResponse } from './api';
 interface AuthContextType {
   user: UserResponse | null;
   token: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<{ mfaToken: string } | null>;
+  loginWithMfa: (mfaToken: string, code: string) => Promise<void>;
+  refreshUser: () => Promise<void>;
   signup: (username: string, email: string, password: string, firstName?: string, lastName?: string) => Promise<void>;
   logout: () => void;
   loading: boolean;
@@ -61,25 +63,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const completeLogin = async (response: AuthResponse) => {
+    localStorage.setItem('token', response.token);
+    // Set cookie for middleware
+    document.cookie = `token=${response.token}; path=/; max-age=86400; SameSite=Strict`;
+    setToken(response.token);
+    const user = await loadUser();
+    if (!user) {
+      throw new Error('Failed to load user profile');
+    }
+  };
+
+  // Returns { mfaToken } when a second step is required, otherwise null after logging in.
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
-      console.log('Logging in...');
-      const response: AuthResponse = await ApiClient.login({ email, password });
-      console.log('Login successful, token:', response.token);
-      localStorage.setItem('token', response.token);
-      // Set cookie for middleware
-      document.cookie = `token=${response.token}; path=/; max-age=86400; SameSite=Strict`;
-      setToken(response.token);
-      const user = await loadUser();
-      if (!user) {
-        throw new Error('Failed to load user profile');
+      const response = await ApiClient.login({ email, password });
+      if ('mfaRequired' in response && response.mfaRequired) {
+        setLoading(false);
+        return { mfaToken: response.mfaToken };
       }
+      await completeLogin(response as AuthResponse);
+      return null;
     } catch (error) {
       console.error('Login failed:', error);
       setLoading(false);
       throw error;
     }
+  };
+
+  const loginWithMfa = async (mfaToken: string, code: string) => {
+    setLoading(true);
+    try {
+      const response = await ApiClient.loginWithMfa(mfaToken, code);
+      await completeLogin(response);
+    } catch (error) {
+      console.error('2FA login failed:', error);
+      setLoading(false);
+      throw error;
+    }
+  };
+
+  const refreshUser = async () => {
+    await loadUser();
   };
 
   const signup = async (username: string, email: string, password: string, firstName?: string, lastName?: string) => {
@@ -123,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, signup, logout, loading, isPlatformAdmin }}>
+    <AuthContext.Provider value={{ user, token, login, loginWithMfa, refreshUser, signup, logout, loading, isPlatformAdmin }}>
       {children}
     </AuthContext.Provider>
   );

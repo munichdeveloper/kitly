@@ -8,6 +8,7 @@ export interface UserResponse {
   roles: string[];
   createdAt: string;
   isActive: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 // Auth Types
@@ -16,6 +17,22 @@ export interface AuthResponse {
   type: string;
   username: string;
   email: string;
+}
+
+export interface MfaRequiredResponse {
+  mfaRequired: true;
+  mfaToken: string;
+}
+
+export type LoginResponse = AuthResponse | MfaRequiredResponse;
+
+export interface TwoFactorSetupResponse {
+  otpauthUri: string;
+  secret: string;
+}
+
+export interface RecoveryCodesResponse {
+  recoveryCodes: string[];
 }
 
 export interface LoginData {

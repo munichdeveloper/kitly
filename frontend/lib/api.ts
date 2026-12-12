@@ -2,6 +2,10 @@ import {
   LoginData,
   SignupData,
   AuthResponse,
+  LoginResponse,
+  MfaRequiredResponse,
+  TwoFactorSetupResponse,
+  RecoveryCodesResponse,
   UserResponse,
   TenantResponse,
   TenantRequest,
@@ -56,12 +60,15 @@ export type {
   Invoice,
   ApplicationSettingResponse,
   ApplicationSettingRequest,
+  MfaRequiredResponse,
+  TwoFactorSetupResponse,
+  RecoveryCodesResponse,
 };
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public data?: unknown) {
+  constructor(public status: number, message: string, public data?: unknown, public retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
   }
@@ -125,7 +132,15 @@ export class ApiClient {
         this.handleUnauthorized();
       }
 
-      throw new ApiError(response.status, errorMessage, errorData);
+      let retryAfterSeconds: number | undefined;
+      if (response.status === 429) {
+        const parsed = parseInt(response.headers.get('Retry-After') ?? '', 10);
+        if (!Number.isNaN(parsed) && parsed >= 0) {
+          retryAfterSeconds = parsed;
+        }
+      }
+
+      throw new ApiError(response.status, errorMessage, errorData, retryAfterSeconds);
     }
     
     // Handle 204 No Content
@@ -147,7 +162,7 @@ export class ApiClient {
   }
 
   // ========== Auth APIs ==========
-  static async login(data: LoginData): Promise<AuthResponse> {
+  static async login(data: LoginData): Promise<LoginResponse> {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: {
@@ -155,7 +170,51 @@ export class ApiClient {
       },
       body: JSON.stringify(data),
     });
+    return this.handleResponse<LoginResponse>(response);
+  }
+
+  static async loginWithMfa(mfaToken: string, code: string): Promise<AuthResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/login/2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mfaToken, code }),
+    });
     return this.handleResponse<AuthResponse>(response);
+  }
+
+  static async setupTwoFactor(): Promise<TwoFactorSetupResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/2fa/setup`, {
+      method: 'POST',
+      headers: this.getAuthHeader(),
+    });
+    return this.handleResponse<TwoFactorSetupResponse>(response);
+  }
+
+  static async enableTwoFactor(code: string): Promise<RecoveryCodesResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/2fa/enable`, {
+      method: 'POST',
+      headers: this.getAuthHeader(),
+      body: JSON.stringify({ code }),
+    });
+    return this.handleResponse<RecoveryCodesResponse>(response);
+  }
+
+  static async disableTwoFactor(password: string, code: string): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/auth/2fa/disable`, {
+      method: 'POST',
+      headers: this.getAuthHeader(),
+      body: JSON.stringify({ password, code }),
+    });
+    await this.handleResponse<unknown>(response);
+  }
+
+  static async regenerateRecoveryCodes(code: string): Promise<RecoveryCodesResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/2fa/recovery-codes`, {
+      method: 'POST',
+      headers: this.getAuthHeader(),
+      body: JSON.stringify({ code }),
+    });
+    return this.handleResponse<RecoveryCodesResponse>(response);
   }
 
   static async signup(data: SignupData): Promise<AuthResponse> {
