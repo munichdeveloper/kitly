@@ -65,6 +65,9 @@ kitly:
   internal:
     # Comma-separated service keys (>= 32 chars) for /api/internal/**; empty disables the endpoints.
     service-keys: ${KITLY_INTERNAL_SERVICE_KEYS:}
+    # Comma-separated service keys (>= 32 chars) for the mail relay POST /api/internal/mail/send
+    # (e.g. DSB website). Separate from service-keys; empty disables the endpoint.
+    mail-service-keys: ${KITLY_INTERNAL_MAIL_SERVICE_KEYS:}
   # NUR TESTINSTANZEN (kitly#60): Checkout-Zahlungen simulieren. Nie in Produktion einschalten.
   # Greift zusätzlich nur im Stripe-Testmodus mit Testschlüssel und nur für Sessions mit livemode=false.
   test-support:

@@ -42,6 +42,8 @@ services:
       - KITLY_MAIL_URL=${KITLY_MAIL_URL:-http://kitly-mail/api/emails}
       # Service-Keys für /api/internal/entitlements/lookup (z. B. Controla Premium), kommagetrennt, je mind. 32 Zeichen
       - KITLY_INTERNAL_SERVICE_KEYS=${KITLY_INTERNAL_SERVICE_KEYS:-}
+      # Service-Keys für das Mail-Relay /api/internal/mail/send (z. B. DSB-Website), kommagetrennt, je mind. 32 Zeichen
+      - KITLY_INTERNAL_MAIL_SERVICE_KEYS=${KITLY_INTERNAL_MAIL_SERVICE_KEYS:-}
     networks:
       - auto-proxy
       - kitly-network
