@@ -2,8 +2,8 @@ name: Image
 
 # Baut das Backend-Image auf dem GitHub-Runner und veröffentlicht es in ghcr.
 # Genutzt von Umgebungen, die nicht selbst bauen (z. B. die Kitly-Testinstanz
-# im Stripe-Testmodus auf dem Hostinger-VPS). Die Produktion baut weiter über
-# „Deploy to Production“.
+# im Stripe-Testmodus auf dem Hostinger-VPS). Die Produktion baut Coolify direkt
+# aus `main`, siehe docs/DEPLOYMENT.md.
 on:
   push:
     branches: [main]

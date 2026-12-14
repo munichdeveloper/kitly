@@ -4,6 +4,22 @@
 
 This guide covers deploying Kitly to production using Docker, Kubernetes, or traditional server deployment.
 
+## How the maintainers' production instance is deployed
+
+Production is deployed by [Coolify](https://coolify.io) on every push to `main`. It runs two applications built from
+this repository, one from `backend/Dockerfile` and one from `frontend/Dockerfile`; the frontend gets
+`NEXT_PUBLIC_API_URL` as a build variable. Configuration lives in Coolify's environment variables, not in a `.env`
+file on the server. The former GitHub Actions workflow that built on the server over SSH has been removed, and
+`docker-compose-production.yml` is no longer used for that instance.
+
+**Run only one backend instance at a time.** The scheduled jobs (Stripe webhook inbox, invoice e-mails, outbox)
+have no lock against a second instance. Two backends on the same database can process a webhook or send an invoice
+e-mail twice. In Coolify the backend therefore uses a consistent container name, so a deployment stops the old
+container before it starts the new one instead of running both during a rolling update. When moving the backend to
+another host, stop the old instance before starting the new one with jobs enabled; for a test start, the jobs can be
+switched off with `WEBHOOK_PROCESSOR_SCHEDULE_CRON=-`, `OUTBOX_PUBLISHER_SCHEDULE=-` and `SCHEDULING_ENABLED=false`
+(the invoice e-mail job has no switch).
+
 ## Prerequisites
 
 - Domain name with DNS access
