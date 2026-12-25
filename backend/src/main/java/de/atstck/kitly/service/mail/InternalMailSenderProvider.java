@@ -26,11 +26,20 @@ public class InternalMailSenderProvider implements MailSenderProvider {
 
     @Override
     public void sendHtmlMail(String to, String toName, String subject, String htmlContent) {
+        sendHtmlMail(to, toName, subject, htmlContent, null);
+    }
+
+    @Override
+    public void sendHtmlMail(String to, String toName, String subject, String htmlContent, String fromNameOverride) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            if (fromNameOverride == null || fromNameOverride.isBlank()) {
+                helper.setFrom(fromEmail);
+            } else {
+                helper.setFrom(fromEmail, fromNameOverride);
+            }
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
@@ -38,7 +47,7 @@ public class InternalMailSenderProvider implements MailSenderProvider {
             mailSender.send(message);
             log.info("Email sent to: {} via INTERNAL provider", to);
 
-        } catch (MessagingException e) {
+        } catch (MessagingException | java.io.UnsupportedEncodingException e) {
             log.error("Failed to send email to: {}", to, e);
             throw new RuntimeException("Failed to send email", e);
         }
