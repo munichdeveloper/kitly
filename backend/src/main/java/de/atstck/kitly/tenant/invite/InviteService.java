@@ -73,6 +73,9 @@ public class InviteService {
             currentUserMembership.getRole() != Membership.MembershipRole.ADMIN) {
             throw new UnauthorizedException("Only OWNER or ADMIN can create invitations");
         }
+        if (currentUserMembership.getStatus() != Membership.MembershipStatus.ACTIVE) {
+            throw new UnauthorizedException("Membership is not active");
+        }
         
         // Get tenant
         Tenant tenant = tenantRepository.findById(tenantId)
@@ -84,6 +87,11 @@ public class InviteService {
             membershipRole = Membership.MembershipRole.valueOf(request.getRole().toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Invalid role: " + request.getRole());
+        }
+        
+        if (membershipRole == Membership.MembershipRole.OWNER
+                && currentUserMembership.getRole() != Membership.MembershipRole.OWNER) {
+            throw new UnauthorizedException("Only an OWNER can invite a new OWNER");
         }
         
         // Check if user is already a member

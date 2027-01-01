@@ -186,10 +186,13 @@ List all members of a tenant.
     "lastName": "Doe",
     "role": "OWNER",
     "status": "ACTIVE",
-    "joinedAt": "2025-12-19T12:00:00Z"
+    "joinedAt": "2025-12-19T12:00:00Z",
+    "twoFactorEnabled": false
   }
 ]
 ```
+
+`twoFactorEnabled` is only filled if the caller is an active OWNER or ADMIN; for MEMBER it is `null`.
 
 #### PUT /api/tenants/{tenantId}/members/{userId}
 Update a member's role or status.

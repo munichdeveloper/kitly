@@ -23,4 +23,6 @@ public class MembershipResponse {
     private String role;
     private String status;
     private LocalDateTime joinedAt;
+    /** Nur für anfragende OWNER und ADMIN gefüllt, sonst null. */
+    private Boolean twoFactorEnabled;
 }

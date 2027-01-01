@@ -191,11 +191,9 @@ class SessionServiceTest {
         // Arrange
         String oldToken = "old-token";
         String newToken = "new-token";
-        List<String> roles = List.of("ADMIN");
+        List<String> roles = List.of("MEMBER");
 
         when(jwtUtil.extractTenantId(oldToken)).thenReturn(tenantId);
-        when(jwtUtil.extractRoles(oldToken)).thenReturn(roles);
-        when(jwtUtil.extractEntitlementVersion(oldToken)).thenReturn(5L);
         when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(testUser));
         when(membershipRepository.findByTenantIdAndUserId(tenantId, userId))
                 .thenReturn(Optional.of(testMembership));
@@ -213,6 +211,25 @@ class SessionServiceTest {
         assertThat(response.getToken()).isEqualTo(newToken);
         assertThat(response.getType()).isEqualTo("Bearer");
         assertThat(response.getExpiresIn()).isEqualTo(900000L);
+    }
+
+    @Test
+    void refreshSession_AfterDemotion_ContainsNewRole() {
+        // The old token still carries ADMIN, the membership has been demoted to MEMBER
+        when(jwtUtil.extractTenantId("old-token")).thenReturn(tenantId);
+        when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(testUser));
+        when(membershipRepository.findByTenantIdAndUserId(tenantId, userId))
+                .thenReturn(Optional.of(testMembership));
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(testTenant));
+        when(entitlementVersionRepository.findByTenant(testTenant))
+                .thenReturn(Optional.of(testEntitlementVersion));
+        when(jwtUtil.generateTenantToken("testuser", tenantId, List.of("MEMBER"), 5L))
+                .thenReturn("new-token");
+
+        RefreshTokenResponse response = sessionService.refreshSession("old-token", "testuser");
+
+        assertThat(response.getToken()).isEqualTo("new-token");
+        verify(jwtUtil).generateTenantToken("testuser", tenantId, List.of("MEMBER"), 5L);
     }
 
     @Test

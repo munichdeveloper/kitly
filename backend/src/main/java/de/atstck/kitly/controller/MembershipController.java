@@ -26,8 +26,9 @@ public class MembershipController {
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'MEMBER')")
     @TenantAccessCheck
-    public ResponseEntity<List<MembershipResponse>> getTenantMembers(@PathVariable UUID tenantId) {
-        List<MembershipResponse> members = membershipService.getTenantMembers(tenantId);
+    public ResponseEntity<List<MembershipResponse>> getTenantMembers(@PathVariable UUID tenantId,
+                                                                     Authentication authentication) {
+        List<MembershipResponse> members = membershipService.getTenantMembers(tenantId, authentication.getName());
         return ResponseEntity.ok(members);
     }
     
