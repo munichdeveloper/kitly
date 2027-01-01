@@ -44,11 +44,16 @@ public class KitlyRemoteMailSenderProvider implements MailSenderProvider {
 
     @Override
     public void sendHtmlMail(String to, String toName, String subject, String htmlContent) {
+        sendHtmlMail(to, toName, subject, htmlContent, null);
+    }
+
+    @Override
+    public void sendHtmlMail(String to, String toName, String subject, String htmlContent, String fromNameOverride) {
         log.info("Sending email to {} via KITLY_MAIL provider", to);
 
         EmailRequest request = new EmailRequest();
         request.setFromEmail(fromEmail);
-        request.setFromName(fromName);
+        request.setFromName(fromNameOverride == null || fromNameOverride.isBlank() ? fromName : fromNameOverride);
         request.setToEmail(to);
         request.setToName(toName);
         request.setSubject(subject);
