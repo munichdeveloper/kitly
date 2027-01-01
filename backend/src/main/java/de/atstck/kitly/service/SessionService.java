@@ -101,7 +101,7 @@ public class SessionService {
     
     /**
      * Refresh the current session token, extending its validity.
-     * Validates the current token and generates a new one with the same claims.
+     * Validates the current token and generates a new one with the current membership role.
      *
      * @param token Current JWT token
      * @param username Current authenticated username
@@ -113,9 +113,6 @@ public class SessionService {
         if (tenantId == null) {
             throw new BadRequestException("Token does not contain tenant context");
         }
-        
-        List<String> roles = jwtUtil.extractRoles(token);
-        Long entitlementVersion = jwtUtil.extractEntitlementVersion(token);
         
         // Get user
         User user = userRepository.findByUsername(username)
@@ -133,6 +130,9 @@ public class SessionService {
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
         Long latestEntitlementVersion = getEntitlementVersion(tenant);
+        
+        // Take the current role, not the one from the old token
+        List<String> roles = List.of(membership.getRole().name());
         
         // Generate new token with updated entitlement version
         String newToken = jwtUtil.generateTenantToken(user.getUsername(), tenantId, roles, latestEntitlementVersion);
