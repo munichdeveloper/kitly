@@ -261,6 +261,8 @@ Create an invitation to join the tenant.
 - Checks that user is not already a member
 - Verifies no pending, unexpired invitation exists for the email
 
+**Upgrade note:** invitations that were still pending before e-mail delivery was introduced are cancelled by a database migration, because their tokens were never mailed. Invite these addresses again.
+
 #### GET /api/tenants/{tenantId}/invites
 List pending invitations for a tenant.
 

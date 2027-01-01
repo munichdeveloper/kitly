@@ -24,13 +24,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.sql.Connection;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -237,6 +241,25 @@ class InviteEmailIntegrationTest extends BaseIntegrationTest {
         assertThat(userRepository.findByEmail(invitee()).orElseThrow().getPassword())
                 .isEqualTo(existing.getPassword());
         assertThat(membershipRepository.existsByTenantIdAndUserId(tenant.getId(), existing.getId())).isTrue();
+    }
+
+    @Test
+    void migrationCancelsInvitationsThatWereNeverDelivered() throws Exception {
+        CreateInviteResponse invitation = invite();
+        String token = sentToken();
+
+        // Flyway already applied V34 to the container, so run the script again on a known row
+        try (Connection connection = dataSource.getConnection()) {
+            ScriptUtils.executeSqlScript(connection, new EncodedResource(
+                    new ClassPathResource("db/migration/V34__cancel_undelivered_invitations.sql")));
+        }
+
+        assertThat(invitationRepository.findById(invitation.getId()).orElseThrow().getStatus())
+                .isEqualTo(Invitation.InvitationStatus.CANCELLED);
+        assertThatThrownBy(() -> inviteService.acceptInvite(
+                AcceptInviteRequest.builder().token(token).password(PASSWORD).build()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(userRepository.findByEmail(invitee())).isEmpty();
     }
 
     private String invitee() {
