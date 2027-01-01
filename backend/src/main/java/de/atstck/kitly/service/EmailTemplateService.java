@@ -27,6 +27,7 @@ public class EmailTemplateService {
     private static final String ONBOARDING_TEMPLATE = "onboarding";
     private static final String INVOICE_TEMPLATE = "invoice";
     private static final String NEWSLETTER_CONFIRMATION_TEMPLATE = "newsletter-confirmation";
+    private static final String INVITATION_TEMPLATE = "invitation";
 
     /**
      * Lädt ein E-Mail-Template basierend auf Locale, Branding und Template-Typ.
@@ -170,6 +171,17 @@ public class EmailTemplateService {
      */
     public String loadPasswordResetTemplate() {
         return loadPasswordResetTemplate(defaultLocale, defaultBranding);
+    }
+
+    /**
+     * Lädt das Einladungs-E-Mail-Template.
+     *
+     * @param locale   Die Locale
+     * @param branding Das Branding
+     * @return Der Template-Inhalt
+     */
+    public String loadInvitationTemplate(String locale, String branding) {
+        return loadTemplate(locale, branding, INVITATION_TEMPLATE);
     }
 
     /**

@@ -1,16 +1,19 @@
 package de.atstck.kitly.tenant.invite;
 
 import de.atstck.kitly.common.exception.BadRequestException;
+import de.atstck.kitly.common.exception.PasswordRequiredException;
 import de.atstck.kitly.common.exception.ResourceNotFoundException;
 import de.atstck.kitly.common.exception.UnauthorizedException;
 import de.atstck.kitly.dto.AcceptInviteRequest;
 import de.atstck.kitly.dto.CreateInviteResponse;
 import de.atstck.kitly.dto.InvitationRequest;
 import de.atstck.kitly.dto.InvitationResponse;
+import de.atstck.kitly.dto.SignupRequest;
 import de.atstck.kitly.entitlement.EntitlementService;
 import de.atstck.kitly.entity.*;
 import de.atstck.kitly.repository.*;
 import de.atstck.kitly.tenant.invite.mail.MailSender;
+import jakarta.validation.Validator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +40,7 @@ public class InviteService {
     private final MailSender mailSender;
     private final PasswordEncoder passwordEncoder;
     private final EntitlementService entitlementService;
+    private final Validator validator;
     private final SecureRandom secureRandom = new SecureRandom();
     
     public InviteService(InvitationRepository invitationRepository,
@@ -47,7 +51,8 @@ public class InviteService {
                         RoleRepository roleRepository,
                         MailSender mailSender,
                         PasswordEncoder passwordEncoder,
-                        EntitlementService entitlementService) {
+                        EntitlementService entitlementService,
+                        Validator validator) {
         this.invitationRepository = invitationRepository;
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
@@ -57,6 +62,7 @@ public class InviteService {
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
         this.entitlementService = entitlementService;
+        this.validator = validator;
     }
     
     @Transactional
@@ -107,8 +113,15 @@ public class InviteService {
                 request.getEmail(), 
                 Invitation.InvitationStatus.PENDING
         );
-        if (!pendingInvites.isEmpty() && pendingInvites.stream().anyMatch(inv -> inv.getTenant().getId().equals(tenantId))) {
-            throw new BadRequestException("There is already a pending invitation for this email");
+        for (Invitation pending : pendingInvites) {
+            if (!pending.getTenant().getId().equals(tenantId)) {
+                continue;
+            }
+            if (!pending.getExpiresAt().isBefore(LocalDateTime.now())) {
+                throw new BadRequestException("There is already a pending invitation for this email");
+            }
+            pending.setStatus(Invitation.InvitationStatus.EXPIRED);
+            invitationRepository.save(pending);
         }
         
         // Generate random 32-byte token
@@ -131,7 +144,8 @@ public class InviteService {
         
         invitation = invitationRepository.save(invitation);
         
-        // Send email with plain token (never store or log this)
+        // Send email with plain token (never store, log or return this).
+        // A failure propagates and rolls back the invitation.
         mailSender.sendInvite(request.getEmail(), token, tenant.getName());
         
         return CreateInviteResponse.builder()
@@ -139,7 +153,6 @@ public class InviteService {
                 .tenantId(tenant.getId())
                 .email(invitation.getEmail())
                 .role(invitation.getRole())
-                .token(token)
                 .expiresAt(invitation.getExpiresAt())
                 .build();
     }
@@ -170,7 +183,7 @@ public class InviteService {
         
         // Auto-provision user if not exists
         User user = userRepository.findByEmail(invitation.getEmail())
-                .orElseGet(() -> createUser(invitation.getEmail()));
+                .orElseGet(() -> createUser(invitation.getEmail(), request));
         
         // Check if user is already a member
         if (membershipRepository.existsByTenantIdAndUserId(invitation.getTenant().getId(), user.getId())) {
@@ -197,6 +210,37 @@ public class InviteService {
         bumpEntitlementVersion(invitation.getTenant().getId());
     }
     
+    @Transactional
+    public void revokeInvite(UUID tenantId, UUID inviteId, String currentUsername) {
+        User currentUser = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Current user not found"));
+
+        Membership currentUserMembership = membershipRepository.findByTenantIdAndUserId(tenantId, currentUser.getId())
+                .orElseThrow(() -> new UnauthorizedException("You are not a member of this tenant"));
+
+        if (currentUserMembership.getRole() != Membership.MembershipRole.OWNER &&
+            currentUserMembership.getRole() != Membership.MembershipRole.ADMIN) {
+            throw new UnauthorizedException("Only OWNER or ADMIN can revoke invitations");
+        }
+        if (currentUserMembership.getStatus() != Membership.MembershipStatus.ACTIVE) {
+            throw new UnauthorizedException("Membership is not active");
+        }
+
+        Invitation invitation = invitationRepository.findByIdAndTenantId(inviteId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
+
+        if (Membership.MembershipRole.OWNER.name().equals(invitation.getRole())
+                && currentUserMembership.getRole() != Membership.MembershipRole.OWNER) {
+            throw new UnauthorizedException("Only an OWNER can revoke an OWNER invitation");
+        }
+        if (invitation.getStatus() != Invitation.InvitationStatus.PENDING) {
+            throw new BadRequestException("Invitation has already been " + invitation.getStatus().name().toLowerCase());
+        }
+
+        invitation.setStatus(Invitation.InvitationStatus.CANCELLED);
+        invitationRepository.save(invitation);
+    }
+
     public List<InvitationResponse> listPendingInvites(UUID tenantId, String currentUsername) {
         // Get current user and validate permissions
         User currentUser = userRepository.findByUsername(currentUsername)
@@ -222,10 +266,10 @@ public class InviteService {
     }
     
     private void checkSeatLimit(UUID tenantId) {
-        Subscription subscription = subscriptionRepository.findByTenantIdAndStatus(
-                tenantId, 
-                Subscription.SubscriptionStatus.ACTIVE
-        ).orElseThrow(() -> new BadRequestException("No active subscription found"));
+        // ACTIVE and TRIALING both grant access; ACTIVE is ordered first
+        Subscription subscription = subscriptionRepository.findAccessSubscriptions(tenantId).stream()
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException("No active subscription found"));
         
         Integer maxSeats = subscription.getMaxSeats();
         
@@ -250,19 +294,30 @@ public class InviteService {
         entitlementService.bumpEntitlementVersion(tenantId);
     }
     
-    private User createUser(String email) {
+    private User createUser(String email, AcceptInviteRequest request) {
+        String password = request.getPassword();
+        if (password == null || password.isBlank()) {
+            throw new PasswordRequiredException();
+        }
+        // Same password rules as registration
+        validator.validateValue(SignupRequest.class, "password", password).stream()
+                .findFirst()
+                .ifPresent(violation -> {
+                    throw new BadRequestException("Password " + violation.getMessage());
+                });
+        
         // Generate a random username from email
         String emailPrefix = email.contains("@") ? email.split("@")[0] : "user";
         String username = emailPrefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         
-        // Generate a random password (user will need to reset it)
-        String randomPassword = UUID.randomUUID().toString();
-        
         User user = User.builder()
                 .username(username)
                 .email(email)
-                .password(passwordEncoder.encode(randomPassword))
+                .password(passwordEncoder.encode(password))
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
                 .isActive(true)
+                .emailVerified(true) // the invitation link proves access to the mailbox
                 .build();
         
         // Assign default USER role

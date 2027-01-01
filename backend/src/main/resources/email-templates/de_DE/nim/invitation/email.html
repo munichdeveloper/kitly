@@ -1,0 +1,48 @@
+﻿<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controla - Einladung</title>
+    <style>
+        {{BASE_TEMPLATE}}
+    </style>
+</head>
+<body>
+<div class="email-container">
+    <div class="header">
+        <div class="logo">Controla</div>
+        <div class="subtitle">Einladung</div>
+    </div>
+
+    <div class="content">
+        <h2 class="greeting">Hallo,</h2>
+
+        <p class="text">du wurdest eingeladen, <strong>{{tenantName}}</strong> beizutreten.</p>
+
+        <p class="text">Um die Einladung anzunehmen, klicke einfach auf den folgenden Button:</p>
+
+        <div class="button-container">
+            <a href="{{inviteUrl}}" class="button">Einladung annehmen</a>
+        </div>
+
+        <div class="link-box">
+            <div class="link-label">Alternativ kannst du auch diesen Link in deinen Browser kopieren:</div>
+            <div class="link-url">{{inviteUrl}}</div>
+        </div>
+
+        <div class="notice">
+            <p class="notice-text">
+                <span class="notice-highlight">Wichtig:</span> Dieser Link ist 7 Tage gültig. Gib ihn nicht weiter.
+            </p>
+        </div>
+
+        <p class="text">Falls du diese Einladung nicht erwartet hast, kannst du diese E-Mail einfach ignorieren.</p>
+    </div>
+
+    <div class="footer">
+        <p class="footer-text">&copy; 2026 Controla. Alle Rechte vorbehalten.</p>
+    </div>
+</div>
+</body>
+</html>

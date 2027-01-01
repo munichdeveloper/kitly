@@ -250,16 +250,18 @@ Create an invitation to join the tenant.
   "tenantId": "uuid",
   "email": "newuser@example.com",
   "role": "MEMBER",
-  "token": "random-secure-token",
+  "token": null,
   "expiresAt": "2025-12-26T12:00:00Z"
 }
 ```
 
 **Notes:**
-- Token is only returned once and should be sent to the invitee
-- Email with invitation link is sent automatically
+- The token is never returned; only the recipient gets it, as a link `{app.frontend-app-url}/accept-invite?token=...` by email
+- If the email cannot be sent, no invitation is stored and the call fails
 - Checks that user is not already a member
-- Verifies no pending invitation exists for the email
+- Verifies no pending, unexpired invitation exists for the email
+
+**Upgrade note:** invitations that were still pending before e-mail delivery was introduced are cancelled by a database migration, because their tokens were never mailed. Invite these addresses again.
 
 #### GET /api/tenants/{tenantId}/invites
 List pending invitations for a tenant.
@@ -284,6 +286,13 @@ List pending invitations for a tenant.
 ]
 ```
 
+#### DELETE /api/tenants/{tenantId}/invites/{inviteId}
+Revoke a pending invitation. Its link becomes invalid and the address can be invited again.
+
+**Auth Required:** Yes (OWNER or ADMIN role required; `OWNER` invitations only by an OWNER)
+
+**Response:** `204 No Content`
+
 #### POST /api/invites/accept
 Accept an invitation and create membership.
 
@@ -292,7 +301,10 @@ Accept an invitation and create membership.
 **Request:**
 ```json
 {
-  "token": "random-secure-token"
+  "token": "random-secure-token",
+  "password": "only-for-new-users",
+  "firstName": "optional",
+  "lastName": "optional"
 }
 ```
 
@@ -306,7 +318,8 @@ Accept an invitation and create membership.
 ```
 
 **Notes:**
-- Auto-provisions user if email doesn't exist
+- Creates the account (email verified) if the email doesn't exist; `password` is then required, with the same rules as registration. Without it: `400` with code `PASSWORD_REQUIRED`, and the invitation stays pending
+- For existing users, a submitted password is ignored and the account is not changed
 - Checks seat limits before accepting
 - Marks invitation as ACCEPTED
 - Creates ACTIVE membership
