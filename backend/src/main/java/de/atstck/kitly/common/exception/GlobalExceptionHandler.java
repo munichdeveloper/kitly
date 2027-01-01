@@ -76,6 +76,19 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
     
+    @ExceptionHandler(PasswordRequiredException.class)
+    public ResponseEntity<ErrorResponse> handlePasswordRequiredException(PasswordRequiredException ex) {
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Bad Request")
+                .message(ex.getMessage())
+                .code("PASSWORD_REQUIRED")
+                .details(new HashMap<>())
+                .build();
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+    
     @ExceptionHandler(SeatLimitExceededException.class)
     public ResponseEntity<ErrorResponse> handleSeatLimitExceededException(SeatLimitExceededException ex) {
         ErrorResponse error = ErrorResponse.builder()

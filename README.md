@@ -190,6 +190,7 @@ GET    /api/tenants/{id}/members      # List members
 PUT    /api/tenants/{id}/members/{userId}  # Update member
 POST   /api/tenants/{id}/invites      # Create invitation
 GET    /api/tenants/{id}/invites      # List invitations
+DELETE /api/tenants/{id}/invites/{inviteId}  # Revoke invitation
 POST   /api/invites/accept            # Accept invitation
 ```
 

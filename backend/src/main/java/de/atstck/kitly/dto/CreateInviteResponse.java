@@ -18,6 +18,6 @@ public class CreateInviteResponse {
     private UUID tenantId;
     private String email;
     private String role;
-    private String token; // Only returned on creation
+    private String token; // Immer leer: nur der Empfänger darf den Link kennen
     private LocalDateTime expiresAt;
 }

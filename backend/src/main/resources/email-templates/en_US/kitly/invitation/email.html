@@ -1,0 +1,49 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kitly - Invitation</title>
+    <style>
+        {{BASE_TEMPLATE}}
+    </style>
+</head>
+<body>
+<div class="email-container">
+    <div class="header">
+        <div class="logo">Kitly</div>
+        <div class="subtitle">Invitation</div>
+    </div>
+
+    <div class="content">
+        <h2 class="greeting">Hello,</h2>
+
+        <p>You have been invited to join <strong>{{tenantName}}</strong>.</p>
+
+        <p>To accept the invitation, click the button below:</p>
+
+        <div class="button-container">
+            <a href="{{inviteUrl}}" class="button">Accept invitation</a>
+        </div>
+
+        <div class="link-box">
+            <div class="link-label">Alternatively, you can copy this link to your browser:</div>
+            <div class="link-url">{{inviteUrl}}</div>
+        </div>
+
+        <div class="notice">
+            <p class="notice-text">
+                <span class="notice-highlight">Important:</span> This link is valid for 7 days. Do not share it.
+            </p>
+        </div>
+
+        <p>If you did not expect this invitation, you can simply ignore this email.</p>
+    </div>
+
+    <div class="footer">
+        <p class="footer-text">&copy; 2026 Kitly. All rights reserved.</p>
+    </div>
+</div>
+</body>
+</html>
+

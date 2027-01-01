@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HtmlUtils;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
@@ -92,6 +94,35 @@ public class EmailService {
         } catch (Exception e) {
             log.error("Failed to send password reset email to: {}", toEmail, e);
             throw new RuntimeException("Failed to send password reset email", e);
+        }
+    }
+
+    public void sendInvitationEmail(String toEmail, String token, String tenantName) {
+        sendInvitationEmail(toEmail, token, tenantName, defaultLocale, defaultBranding);
+    }
+
+    public void sendInvitationEmail(String toEmail, String token, String tenantName, String locale, String branding) {
+        try {
+            String subject = locale.startsWith("en") ? "You have been invited" : "Du wurdest eingeladen";
+
+            // Die URL zum Annehmen der Einladung muss gegen das App-Frontend zeigen
+            String inviteUrl = frontendAppUrl + "/accept-invite?token=" + token;
+
+            // Reihenfolge wichtig: der Mandantenname kommt zuletzt, damit Platzhalter darin nicht ersetzt werden
+            Map<String, String> placeholders = new LinkedHashMap<>();
+            placeholders.put("inviteUrl", inviteUrl);
+            placeholders.put("tenantName", HtmlUtils.htmlEscape(tenantName, "UTF-8"));
+
+            String template = templateService.loadInvitationTemplate(locale, branding);
+            String htmlContent = templateService.replacePlaceholders(template, placeholders);
+
+            mailSenderProvider.sendHtmlMail(toEmail, toEmail, subject, htmlContent);
+            log.info("Invitation email sent to: {} (locale: {}, branding: {})", toEmail, locale, branding);
+
+        } catch (Exception e) {
+            // Ursache bewusst nicht loggen oder weiterreichen: sie kann Mailinhalt und damit den Link enthalten
+            log.error("Failed to send invitation email to: {} ({})", toEmail, e.getClass().getSimpleName());
+            throw new RuntimeException("Failed to send invitation email");
         }
     }
 

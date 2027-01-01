@@ -43,6 +43,16 @@ public class InviteController {
         return ResponseEntity.ok(invitations);
     }
     
+    @DeleteMapping("/api/tenants/{tenantId}/invites/{inviteId}")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @TenantAccessCheck
+    public ResponseEntity<Void> revokeInvite(@PathVariable UUID tenantId,
+                                             @PathVariable UUID inviteId,
+                                             Authentication authentication) {
+        inviteService.revokeInvite(tenantId, inviteId, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+    
     @PostMapping("/api/invites/accept")
     public ResponseEntity<Void> acceptInvite(@Valid @RequestBody AcceptInviteRequest request) {
         inviteService.acceptInvite(request);
