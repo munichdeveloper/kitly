@@ -28,4 +28,11 @@ public class SignupRequest {
     private String companyName;
 
     private String appId;
+
+    /** Optional: Bestätigung, als Unternehmer (§ 14 BGB) zu bestellen. {@code false} wird abgelehnt. */
+    private Boolean businessCustomerConfirmed;
+
+    /** Optional: Stand der akzeptierten Rechtstexte (AGB, AVV). */
+    @Size(max = 32)
+    private String acceptedTermsVersion;
 }
