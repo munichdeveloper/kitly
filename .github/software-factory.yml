@@ -133,3 +133,41 @@ deploy:
   timeoutMinutes: 30
   githubDeployment: false # The wrapper's GitHub environment already records each deployment.
   secrets: {} # NAME: GITHUB_SECRET_NAME; the SF Manager passes them to the host through the wrapper's deploy-env.
+
+# Acceptance agent (Johannes 2027-01-01): daily acceptance, weekly bug hunt and weekly pentest, only on the test instance:
+# UI kitly-test-frontend (Coolify) in front of the shared kitly-test backend. Login values are secrets of software-factory.
+acceptance:
+  url: https://kitly.test.digitalsmallbusiness.de
+  login:
+    usernameEnv: SF_ACCEPTANCE_1119171656_USERNAME
+    passwordEnv: SF_ACCEPTANCE_1119171656_PASSWORD
+  maxTasksPerDay: 5
+  deploymentEnvironment: kitly-test-frontend
+  # Kitly is public: security findings go to this private repository, never to public issues.
+  privateRepository: munichdeveloper/kitly-security
+  # Johannes 2027-01-01: "acceptance not possible" follow-ups go to this private repository, like controla-abnahme.
+  followUpRepository: munichdeveloper/kitly-abnahme
+  testData: may-change
+  notes: "Test instance with a shared database: test accounts, tenants and
+    subscriptions of Controla Premium live there too. Change or delete only data
+    you created yourself in this run or that belongs to the login; never change
+    other accounts, tenants, plans or platform settings. Invented data only.
+    Never change the login's password, e-mail or 2FA, never delete the account.
+    Sign-ups need no e-mail confirmation. Stripe runs in test mode."
+  roles:
+    - kind: bug-hunt
+      weekday: monday
+      maxMinutes: 30
+      maxCostUsd: 5
+    - kind: pentest
+      target: test
+      weekday: thursday
+      maxMinutes: 60
+      maxCostUsd: 8
+      model: opus
+      reasoningEffort: high
+      notes: "Register two throwaway accounts with their own tenants via the public
+        sign-up and use only these for cross-tenant checks (IDOR, privilege
+        escalation). When access to foreign data succeeds, stop at reading one
+        record as proof; never change or delete it. Request no e-mails to real
+        addresses. No denial of service, no load tests."
