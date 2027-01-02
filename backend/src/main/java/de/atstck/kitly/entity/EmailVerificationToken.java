@@ -52,6 +52,12 @@ public class EmailVerificationToken {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "business_customer_confirmed_at")
+    private LocalDateTime businessCustomerConfirmedAt;
+
+    @Column(name = "accepted_terms_version", length = 32)
+    private String acceptedTermsVersion;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

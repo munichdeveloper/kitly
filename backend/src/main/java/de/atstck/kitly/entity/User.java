@@ -93,6 +93,12 @@ public class User {
     @JoinColumn(name = "tenant_id")
     private Tenant tenant;
     
+    @Column(name = "business_customer_confirmed_at")
+    private LocalDateTime businessCustomerConfirmedAt;
+
+    @Column(name = "accepted_terms_version", length = 32)
+    private String acceptedTermsVersion;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

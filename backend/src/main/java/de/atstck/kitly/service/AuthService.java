@@ -76,6 +76,11 @@ public class AuthService {
 
     @Transactional
     public AuthResponse signup(SignupRequest request) {
+        if (Boolean.FALSE.equals(request.getBusinessCustomerConfirmed())) {
+            throw new RuntimeException("Signup is only possible for business customers. "
+                    + "Please confirm that you are ordering as a business.");
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new RuntimeException("Username is already taken");
         }
@@ -120,6 +125,14 @@ public class AuthService {
         }
     }
 
+    private LocalDateTime businessConfirmationTime(SignupRequest request) {
+        return Boolean.TRUE.equals(request.getBusinessCustomerConfirmed()) ? LocalDateTime.now() : null;
+    }
+
+    private String confirmedTermsVersion(SignupRequest request) {
+        return Boolean.TRUE.equals(request.getBusinessCustomerConfirmed()) ? request.getAcceptedTermsVersion() : null;
+    }
+
     private AuthResponse createVerificationTokenAndSendEmail(SignupRequest request) {
         // Prüfen, ob bereits ein Token für diese E-Mail existiert
         emailVerificationTokenRepository.findByEmail(request.getEmail())
@@ -136,6 +149,8 @@ public class AuthService {
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
                 .companyName(request.getCompanyName())
+                .businessCustomerConfirmedAt(businessConfirmationTime(request))
+                .acceptedTermsVersion(confirmedTermsVersion(request))
                 .expiryDate(LocalDateTime.now().plusHours(tokenValidityHours))
                 .verified(false)
                 .build();
@@ -158,6 +173,8 @@ public class AuthService {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
+                .businessCustomerConfirmedAt(businessConfirmationTime(request))
+                .acceptedTermsVersion(confirmedTermsVersion(request))
                 .isActive(true)
                 .emailVerified(true) // Direkt als verifiziert markieren
                 .build();
@@ -224,6 +241,8 @@ public class AuthService {
                     .password(verificationToken.getEncodedPassword())
                     .firstName(verificationToken.getFirstName())
                     .lastName(verificationToken.getLastName())
+                    .businessCustomerConfirmedAt(verificationToken.getBusinessCustomerConfirmedAt())
+                    .acceptedTermsVersion(verificationToken.getAcceptedTermsVersion())
                     .isActive(true)
                     .emailVerified(true)
                     .build();
